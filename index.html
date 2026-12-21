@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mechvac Vacuum Service Coverage Intelligence</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{--bg:#0b1220;--sf:#111a2b;--sf2:#17233a;--line:#24334f;--tx:#e8eef8;--mu:#93a4c0;--ac:#3b82f6;--cy:#22d3ee;--or:#fb923c;--rd:#f87171;--gr:#34d399;--am:#fbbf24}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.45 Inter,system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button,.btn{cursor:pointer;background:var(--sf2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;transition:background .18s,border-color .18s,transform .12s;text-decoration:none;color:var(--tx);display:inline-block}
+button:hover,.btn:hover{border-color:var(--ac)}button:active,.btn:active{transform:scale(.97)}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.primary{background:var(--ac);border-color:var(--ac);color:#fff}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+a{color:var(--cy)}
+header{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--sf);border-bottom:1px solid var(--line)}
+.logo{width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,var(--ac),var(--cy));display:grid;place-items:center;font-weight:800;color:#fff;flex:none}
+header h1{font-size:15px;font-weight:700;line-height:1.2}header h1 small{display:block;font-size:12px;color:var(--mu);font-weight:400}
+.modes{margin:0 auto;display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.modes button{border:0;background:none;font-weight:600;font-size:13px;color:var(--mu);white-space:nowrap}
+.modes button.on{background:var(--ac);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.kpi{background:var(--sf);padding:7px 14px;min-width:0}.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.kpi span{font-size:11.5px;color:var(--mu);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi.r b{color:var(--rd)}
+main{flex:1;display:grid;grid-template-columns:260px minmax(0,1fr) 370px;min-height:0}
+aside{background:var(--sf);overflow:auto;padding:12px;min-height:0;overscroll-behavior:contain}
+#left{border-right:1px solid var(--line)}#panel{border-left:1px solid var(--line)}
+#search{width:100%;margin-bottom:8px}
+#brandTools{margin-bottom:8px;font-size:12.5px;color:var(--mu)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.brand{display:grid;grid-template-columns:auto 34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px;border:1px solid transparent;border-radius:10px;cursor:pointer;transition:background .18s,border-color .18s}
+.brand:hover{background:var(--sf2)}.brand.on{border-color:var(--ac);background:rgba(59,130,246,.14)}
+.ini{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:12px;background:var(--sf2);border:1px solid var(--line)}
+.brand small{display:block;color:var(--mu);font-size:11.5px}.num{font-weight:700;text-align:right}
+#mapwrap{position:relative;min-height:0;min-width:0;background:#030912}#map{position:absolute;inset:0}
+.tools{position:absolute;left:10px;top:10px;right:52px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+.tools>*,.tools .group>*{background:rgba(17,26,43,.93);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px}
+.tools .group{display:contents}
+#fbtn{display:none}
+#legend{position:absolute;left:10px;bottom:96px;background:rgba(17,26,43,.93);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:12px;z-index:2;max-width:250px}
+#legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+#load{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;transition:.25s;z-index:3}
+#load.on{opacity:1}#load div{width:40px;height:40px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--cy);animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+#err{position:absolute;left:10px;right:10px;margin:auto;max-width:420px;bottom:100px;background:#7f1d1d;padding:7px 12px;border-radius:8px;z-index:4;display:none;font-size:12.5px}
+h2{font-size:16px;margin-bottom:4px}
+h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--mu);margin:16px 0 8px}
+.mu{color:var(--mu);font-size:12.5px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg);cursor:pointer;transition:border-color .18s,transform .18s;animation:in .3s ease both}
+.card:hover{border-color:var(--ac);transform:translateY(-1px)}.card small{display:block;color:var(--mu)}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.card .row{margin-top:8px}.card .row>*{font-size:12.5px;padding:5px 9px}
+.tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid currentColor;margin:4px 4px 0 0}
+.g{color:var(--gr)}.a{color:var(--am)}.r{color:var(--rd)}.o{color:var(--or)}.c{color:var(--cy)}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:5px;border-bottom:1px solid var(--line);text-align:left}
+.bar{height:7px;border-radius:5px;background:var(--ac);transition:width .6s}
+.maplibregl-popup-content{background:var(--sf);color:var(--tx);border:1px solid var(--line);border-radius:12px;font-size:12.5px;max-height:50vh;overflow:auto}
+.maplibregl-popup-tip{display:none}.maplibregl-popup-close-button{color:var(--tx);font-size:20px;padding:2px 8px}
+dialog{margin:auto;background:var(--sf);color:var(--tx);border:1px solid var(--line);border-radius:14px;width:min(1000px,96vw);max-height:90dvh;padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:10px 0}.form label{display:grid;gap:3px;font-size:11.5px;color:var(--mu)}
+nav{display:none}
+@media(max-width:1200px){main{grid-template-columns:220px minmax(0,1fr) 320px}header h1 small{display:none}}
+@media(max-width:860px){
+ header{flex-wrap:wrap;gap:8px;padding:8px 10px}#adminBtn{margin-left:auto;font-size:12px}
+ .modes{order:3;width:100%;margin:0}.modes button{flex:1;padding:8px 4px}
+ .kpi{padding:5px 8px}.kpi b{font-size:16px}.kpi span{font-size:10.5px;white-space:normal;line-height:1.2}
+ main{display:block;position:relative}
+ main>#left,main>#mapwrap,main>#panel{position:absolute;inset:0;border:0!important;visibility:hidden}
+ #left,#panel{z-index:5}
+ body[data-view=brands] #left,body[data-view=map] #mapwrap,body[data-view=list] #panel{visibility:visible}
+ nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--sf);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+ nav button{border:0;border-radius:0;background:none;padding:12px;color:var(--mu);font-weight:600}
+ nav button.on{color:var(--cy);box-shadow:inset 0 2px var(--cy)}
+ #fbtn{display:inline-block}.tools .group{display:none}.tools.open .group{display:contents}
+ #legend{display:none}input,select{font-size:16px}
+}
+@media(max-height:500px) and (orientation:landscape){.kpis{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body data-view="map">
+<header>
+ <div class="logo">M</div><h1>Mechvac Technologies<small>Vacuum Service Coverage Intelligence</small></h1>
+ <div class="modes" role="tablist"><button data-mode="cover" class="on">Coverage</button><button data-mode="empty">Empty spots</button><button data-mode="counter">Counter spots</button></div>
+ <button id="adminBtn">Manage data</button>
+</header>
+<div class="kpis">
+ <div class="kpi"><b id="k1">0</b><span id="l1"></span></div><div class="kpi"><b id="k2">0</b><span id="l2"></span></div>
+ <div class="kpi"><b id="k3">0</b><span id="l3"></span></div><div class="kpi r"><b id="k4">0</b><span id="l4"></span></div>
+</div>
+<main>
+ <aside id="left"><input id="search" placeholder="Search brand…"><div id="brandTools"></div><div id="brands"></div></aside>
+ <section id="mapwrap"><div id="map"></div>
+  <div class="tools" id="tools">
+   <button id="fbtn">Filters</button>
+   <span class="group">
+   <select id="radius" title="Radius"><option value="20">20 km</option><option value="30">30 km</option><option value="50">50 km</option><option value="100">100 km</option><option value="150">150 km</option></select>
+   <select id="region" title="Region"><option value="">All India</option><option>South</option><option>West</option><option>North</option><option>East</option><option>Central</option></select>
+   <select id="fState"></select><select id="fCity"></select>
+   <select id="fType"><option value="">All types</option><option>OEM-owned</option><option>Authorized dealer</option><option>Independent service partner</option></select>
+   <label><input type="checkbox" id="pending" checked> Count pending</label>
+   <label class="cov"><input type="checkbox" id="hq" checked> HQ</label>
+   <label class="cov"><input type="checkbox" id="veil"> Shade gaps</label>
+   <button id="india">India view</button>
+   </span>
+  </div>
+  <div id="legend"></div><div id="load"><div></div></div><div id="err">Some map tiles did not load. Check the internet connection or office firewall.</div>
+ </section>
+ <aside id="panel"></aside>
+</main>
+<nav><button data-view="brands">Brands</button><button data-view="map" class="on">Map</button><button data-view="list">Results</button></nav>
+<dialog id="dlg">
+ <div class="row"><b style="font-size:16px">Manage data</b><span style="flex:1"></span><button id="close">Close</button></div>
+ <div class="row" style="margin-top:8px"><select id="eBrand"></select><button id="addBrand">+ Brand</button><button id="addRec">+ Service centre</button><button id="addHq">Set / edit HQ</button>
+  <span style="flex:1"></span><button id="exCsv">Export CSV</button><button id="exXls">Export Excel</button><label>Import CSV/Excel <input type="file" id="imp" accept=".csv,.xlsx,.xls"></label><button id="reset">Reset data</button></div>
+ <div id="editor"></div><div id="rows" style="overflow:auto;margin-top:8px"></div>
+</dialog>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@turf/turf@7.1.0/turf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="data.js"></script>
+<script src="areas.js"></script>
+<script src="app.js"></script>
+</body></html>
