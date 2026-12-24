@@ -162,6 +162,10 @@
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             <span>Add AI Provider</span>
           </button>
+          <button data-view="api-keys" onclick="switchView('api-keys')" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-all">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+            <span>API Keys</span>
+          </button>
           <button data-view="limits" onclick="switchView('limits')" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-white/5 transition-all">
             <i data-lucide="gauge" class="w-4 h-4"></i>
             <span>Limits & Renewals</span>
@@ -508,11 +512,19 @@
                 <div>
                   <label class="block text-xs font-medium text-slate-300 mb-1.5">API Key *</label>
                   <div class="relative">
-                    <input id="pf-apikey" type="password" required placeholder="sk-..." class="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-900/80 border border-sky-500/20 text-xs text-white font-mono focus:outline-none focus:border-cyan-400" />
+                    <input id="pf-apikey" type="password" required oninput="updateProviderFormKeyPreview()" placeholder="sk-..." class="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-900/80 border border-sky-500/20 text-xs text-white font-mono focus:outline-none focus:border-cyan-400" />
                     <button type="button" onclick="toggleApiKeyVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-400">
                       <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
                     </button>
                   </div>
+                  <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span id="pf-key-validation-badge" class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">Enter key to validate</span>
+                    <span class="text-slate-400">Preview: <code id="pf-key-mask-preview" class="text-cyan-300 font-mono">Not set</code></span>
+                  </div>
+                  <label class="mt-2 flex items-center gap-2 text-[11px] text-slate-400 cursor-pointer select-none">
+                    <input id="pf-save-local-full" type="checkbox" checked class="rounded border-sky-500/30 bg-slate-900 accent-cyan-400" />
+                    <span>Save full key locally on this device only (Supabase stores masked key)</span>
+                  </label>
                 </div>
                 <div>
                   <label class="block text-xs font-medium text-slate-300 mb-1.5">Base Endpoint URL (optional)</label>
@@ -582,6 +594,33 @@
           </div>
         </section>
 
+        <!-- ==================== VIEW 3B: API KEYS MANAGEMENT ==================== -->
+        <section id="view-api-keys" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                <i data-lucide="key-round" class="w-5 h-5 text-cyan-400"></i>
+                API Keys Management
+              </h2>
+              <p class="text-xs text-slate-400">Manage, validate, copy, and mask API keys for Claude, ChatGPT, Gemini, and custom AI providers.</p>
+            </div>
+            <button onclick="openApiKeyModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-cyan-500/20">
+              <i data-lucide="plus" class="w-4 h-4"></i> Add / Update Key
+            </button>
+          </div>
+
+          <!-- Security Notice -->
+          <div class="px-4 py-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200 flex items-start gap-2.5">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+            <div>
+              <strong>Zero-Exposure Key Storage:</strong> Supabase only stores the <em>masked</em> key (e.g., <code class="text-emerald-300">sk-proj-••••••3a8c</code>) in <code class="text-emerald-300">ai_providers.api_key_masked</code>. If you enable <strong>"Save full key locally on this device only"</strong>, the raw key stays strictly inside your browser's <code class="text-emerald-300">localStorage</code> and is never transmitted to Supabase.
+            </div>
+          </div>
+
+          <!-- API Keys List -->
+          <div id="api-keys-list" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+        </section>
+
         <!-- ==================== VIEW 4: LIMITS & RENEWALS ==================== -->
         <section id="view-limits" class="hidden space-y-5">
           <div>
@@ -608,119 +647,65 @@
             </div>
           </div>
 
-          <!-- Top Prompt Categories Breakdown -->
-          <div class="glass-card rounded-2xl p-5">
-            <h3 class="text-sm font-semibold text-white mb-4">Top Prompt Categories</h3>
-            <div id="categories-breakdown" class="space-y-3"></div>
-          </div>
-
-          <!-- Historical Logs Table -->
-          <div class="glass-card rounded-2xl overflow-hidden">
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-900/70 text-slate-400 border-b border-sky-500/15 uppercase text-[10px]">
-                  <tr>
-                    <th class="px-5 py-3">Date</th>
-                    <th class="px-4 py-3">Provider</th>
-                    <th class="px-4 py-3">Category</th>
-                    <th class="px-4 py-3">Tokens</th>
-                    <th class="px-4 py-3">Prompts</th>
-                    <th class="px-4 py-3">Latency</th>
-                    <th class="px-4 py-3">Est. Cost</th>
-                    <th class="px-5 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody id="reports-table-body" class="divide-y divide-sky-500/10"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== VIEW 6: SETTINGS ==================== -->
-        <section id="view-settings" class="hidden max-w-2xl mx-auto space-y-5">
-          <div class="glass-card rounded-2xl p-6 space-y-6">
-            <div>
-              <h2 class="text-lg font-bold text-white">Settings</h2>
-              <p class="text-xs text-slate-400">Customize alert thresholds, currency display, and sample data.</p>
-            </div>
-
-            <div>
-              <div class="flex justify-between text-xs mb-2">
-                <span class="font-medium text-slate-200">Near-Limit Alert Threshold</span>
-                <span id="threshold-display" class="font-bold text-cyan-400">80%</span>
-              </div>
-              <input id="setting-threshold" type="range" min="50" max="95" value="80" oninput="updateAlertThreshold(this.value)" class="w-full accent-cyan-400 cursor-pointer" />
-            </div>
-
-            <div class="flex items-center justify-between pt-3 border-t border-sky-500/10">
-              <div>
-                <div class="text-xs font-medium text-slate-200">Display Currency</div>
-                <div class="text-[11px] text-slate-400">Switch cost estimates between USD ($) and INR (₹)</div>
-              </div>
-              <div class="flex rounded-xl bg-slate-900 p-1 border border-sky-500/20">
-                <button id="curr-usd" onclick="setCurrency('USD')" class="px-3 py-1 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300">$ USD</button>
-                <button id="curr-inr" onclick="setCurrency('INR')" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-400">₹ INR</button>
-              </div>
-            </div>
-
-            <div class="pt-3 border-t border-sky-500/10 flex flex-wrap gap-3">
-              <button onclick="seedSampleData(true)" class="px-4 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-xs font-medium text-cyan-300 hover:bg-cyan-500/25 flex items-center gap-2">
-                <i data-lucide="database" class="w-4 h-4"></i> Seed 14 Days Sample Data
-              </button>
-              <button onclick="confirmClearAllData()" class="px-4 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs font-medium text-rose-300 hover:bg-rose-500/25 flex items-center gap-2">
-                <i data-lucide="trash-2" class="w-4 h-4"></i> Clear All Usage Logs
-              </button>
-            </div>
-          </div>
-        </section>
-      </main>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: LOG DAILY USAGE ==================== -->
-  <div id="log-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-    <div class="glass-card rounded-2xl w-full max-w-md p-6 border border-cyan-500/30">
+  <!-- ==================== MODAL: MANAGE / EDIT API KEY ==================== -->
+  <div id="api-key-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="glass-card rounded-2xl w-full max-w-md p-6 border border-cyan-500/35">
       <div class="flex items-center justify-between mb-5">
-        <h3 class="text-base font-bold text-white">Log AI Usage Entry</h3>
-        <button onclick="closeLogModal()" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-white">Manage AI API Key</h3>
+            <p class="text-[11px] text-slate-400">Validate format & save securely</p>
+          </div>
+        </div>
+        <button onclick="closeApiKeyModal()" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-      <form onsubmit="handleLogUsage(event)" class="space-y-4">
+
+      <form onsubmit="handleSaveApiKey(event)" class="space-y-4">
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">AI Provider</label>
-          <select id="log-provider" required class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-sky-500/20 text-xs text-white focus:outline-none focus:border-cyan-400"></select>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">AI Provider</label>
+          <select id="ak-provider" onchange="onApiKeyProviderChange()" required class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-sky-500/20 text-xs text-white focus:outline-none focus:border-cyan-400"></select>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1">Date</label>
-            <input id="log-date" type="date" required class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-sky-500/20 text-xs text-white focus:outline-none focus:border-cyan-400" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1">Category</label>
-            <select id="log-category" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-sky-500/20 text-xs text-white focus:outline-none focus:border-cyan-400">
-              <option>Code Assistance</option>
-              <option>General Inquiry</option>
-              <option>Content Generation</option>
-              <option>Data Analysis</option>
-            </select>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Paste API Key</label>
+          <div class="relative">
+            <input id="ak-input" type="password" oninput="updateApiKeyModalPreview()" placeholder="sk-ant-... / sk-... / AIza..." class="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-900 border border-sky-500/20 text-xs text-white font-mono focus:outline-none focus:border-cyan-400" />
+            <button type="button" onclick="toggleModalApiKeyVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-400">
+              <i id="ak-eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
           </div>
         </div>
-        <div class="grid grid-cols-3 gap-3">
-          <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1">Tokens</label>
-            <input id="log-tokens" type="number" min="1" required value="25000" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-sky-500/20 text-xs text-white focus:outline-none focus:border-cyan-400" />
+
+        <!-- Live Auto-Masking Preview & Validation -->
+        <div class="rounded-xl bg-slate-950/80 border border-sky-500/20 p-3 space-y-2 text-[11px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400">Auto-Masked Preview</span>
+            <code id="ak-mask-preview" class="text-cyan-300 font-mono">No Key Set</code>
           </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1">Prompts</label>
-            <input id="log-prompts" type="number" min="1" required value="12" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-sky-500/20 text-xs text-white focus:outline-none focus:border-cyan-400" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-300 mb-1">Latency (ms)</label>
-            <input id="log-latency" type="number" min="10" required value="1450" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-sky-500/20 text-xs text-white focus:outline-none focus:border-cyan-400" />
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400">Format Validation</span>
+            <span id="ak-validation-badge" class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">Waiting for key</span>
           </div>
         </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closeLogModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">Cancel</button>
-          <button type="submit" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-xs font-semibold text-white shadow-lg shadow-cyan-500/25">Save Entry</button>
+
+        <!-- Local-only full key toggle -->
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-900/60 border border-sky-500/15 cursor-pointer select-none">
+          <input id="ak-save-local" type="checkbox" checked class="mt-0.5 rounded border-sky-500/30 bg-slate-900 accent-cyan-400" />
+          <div class="text-[11px]">
+            <div class="font-medium text-slate-200">Save full key locally on this device only</div>
+            <div class="text-slate-400">Only the masked preview is sent to Supabase. Uncheck to store only the masked string.</div>
+          </div>
+        </label>
+
+        <div class="flex items-center justify-between gap-2 pt-2">
+          <button type="button" onclick="clearApiKeyFromModal()" class="px-3.5 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs font-medium text-rose-300 hover:bg-rose-500/25">Remove Key</button>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeApiKeyModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-xs font-semibold text-white shadow-lg shadow-cyan-500/25">Save Key</button>
+          </div>
         </div>
       </form>
     </div>
@@ -832,9 +817,12 @@ CREATE POLICY "Allow all access to usage_logs"
 
     const LOCAL_PROVIDERS_KEY = 'ai_usage_hub_providers_v1';
     const LOCAL_LOGS_KEY = 'ai_usage_hub_logs_v1';
+    const LOCAL_KEYS_KEY = 'ai_usage_hub_local_keys_v1';
 
     let providers = [];
     let usageLogs = [];
+    let revealedKeys = {};
+    let keyTestStatus = {};
     let selectedDate = new Date().toISOString().split('T')[0];
     let selectedProviderFilter = 'all';
     let searchQuery = '';
@@ -940,7 +928,71 @@ CREATE POLICY "Allow all access to usage_logs"
       return n.toString();
     };
     const fmtCost = (usd) => currency === 'INR' ? `₹${(usd * INR_RATE).toFixed(2)}` : `$${usd.toFixed(2)}`;
-    const maskKey = (k) => (!k || k.length < 8) ? '••••••' : `${k.slice(0, 5)}...${k.slice(-4)}`;
+    const maskKey = (k) => {
+      if (!k || !String(k).trim()) return '';
+      const s = String(k).trim();
+      if (s.includes('••••')) return s;
+      if (s.length < 8) return '••••••';
+      return `${s.slice(0, 7)}••••••${s.slice(-4)}`;
+    };
+
+    // Device-only full key storage helpers (never sent to Supabase)
+    function getLocalKeys() {
+      try { return JSON.parse(localStorage.getItem(LOCAL_KEYS_KEY) || '{}'); }
+      catch (e) { return {}; }
+    }
+    function setLocalKey(providerId, fullKey) {
+      try {
+        const map = getLocalKeys();
+        if (fullKey && fullKey.trim()) map[providerId] = fullKey.trim();
+        else delete map[providerId];
+        localStorage.setItem(LOCAL_KEYS_KEY, JSON.stringify(map));
+      } catch (e) { console.warn('Local key store failed:', e); }
+    }
+    function hasKeyConfigured(p) {
+      const localFull = getLocalKeys()[p.id];
+      return Boolean((localFull && localFull.trim()) || (p.apiKey && p.apiKey.trim()));
+    }
+    function getDisplayKey(p, reveal = false) {
+      const localFull = getLocalKeys()[p.id];
+      if (reveal && localFull) return localFull;
+      if (p.apiKey && p.apiKey.trim()) return maskKey(p.apiKey);
+      if (localFull) return maskKey(localFull);
+      return '';
+    }
+    function validateKeyFormat(providerName, key) {
+      const raw = (key || '').trim();
+      if (!raw) return { valid: false, label: 'No Key Set', cls: 'bg-slate-800 text-slate-400 border-slate-700' };
+      const name = (providerName || '').toLowerCase();
+      if (name.includes('claude') || name.includes('anthropic')) {
+        return raw.startsWith('sk-ant-')
+          ? { valid: true, label: 'Valid Claude format', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
+          : { valid: false, label: 'Expected prefix: sk-ant-', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      }
+      if (name.includes('chatgpt') || name.includes('openai') || name.includes('gpt')) {
+        return raw.startsWith('sk-')
+          ? { valid: true, label: 'Valid OpenAI format', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
+          : { valid: false, label: 'Expected prefix: sk-', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      }
+      if (name.includes('gemini') || name.includes('google')) {
+        return raw.startsWith('AIza')
+          ? { valid: true, label: 'Valid Gemini format', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
+          : { valid: false, label: 'Expected prefix: AIza', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      }
+      return raw.length >= 12
+        ? { valid: true, label: 'Format OK (Custom)', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' }
+        : { valid: false, label: 'Key seems too short', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+    }
+    function copyTextSafe(text, successMsg = 'Copied to clipboard!') {
+      if (!text) { showToast('No key available to copy', 'info'); return; }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(successMsg, 'success'); }
+      catch (e) { showToast('Could not copy automatically', 'error'); }
+      document.body.removeChild(ta);
+    }
 
     // Calculate countdown to renewal HH:MM:SS
     function getCountdown(renewalTime = '00:00') {
@@ -1128,6 +1180,7 @@ CREATE POLICY "Allow all access to usage_logs"
       renderLimitBars();
       renderRecentEvents();
       renderUsageTable();
+      renderApiKeysView();
       renderLimitsGrid();
       renderReportsView();
       lucide.createIcons();
@@ -1136,10 +1189,12 @@ CREATE POLICY "Allow all access to usage_logs"
     function populateSelects() {
       const chartSel = document.getElementById('chart-platform-filter');
       const logSel = document.getElementById('log-provider');
+      const akSel = document.getElementById('ak-provider');
       const curVal = chartSel.value;
       chartSel.innerHTML = `<option value="all">All Platforms</option>` + providers.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
       chartSel.value = providers.some(p => p.id === curVal) ? curVal : 'all';
       logSel.innerHTML = providers.map(p => `<option value="${p.id}">${p.name} (${p.model})</option>`).join('');
+      if (akSel) akSel.innerHTML = providers.map(p => `<option value="${p.id}">${p.name} (${p.model})</option>`).join('');
     }
 
     function renderProviderCards() {
@@ -1152,6 +1207,8 @@ CREATE POLICY "Allow all access to usage_logs"
         const pct = Math.min(100, Math.round((used / Math.max(1, p.dailyTokenLimit)) * 100));
         const dotColor = pct >= 90 ? 'bg-rose-500' : pct >= alertThreshold ? 'bg-amber-400' : 'bg-emerald-400';
         const isActive = selectedProviderFilter === p.id;
+        const hasKey = hasKeyConfigured(p);
+        const keyLabel = hasKey ? getDisplayKey(p, false) : 'No Key Set';
         return `
           <div onclick="selectProviderFilter('${p.id}')" class="glass-card ${isActive ? 'glass-card-active' : ''} rounded-2xl p-4 cursor-pointer flex flex-col justify-between gap-3">
             <div class="flex items-center justify-between">
@@ -1165,6 +1222,15 @@ CREATE POLICY "Allow all access to usage_logs"
                 </div>
               </div>
               <span class="w-2 h-2 rounded-full ${dotColor} shrink-0" title="${pct}% used"></span>
+            </div>
+            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/70 border border-sky-500/15">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-1.5 h-1.5 rounded-full shrink-0 ${hasKey ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
+                <span class="text-[10px] font-mono truncate ${hasKey ? 'text-emerald-300' : 'text-amber-300'}">${keyLabel}</span>
+              </div>
+              <button type="button" onclick="event.stopPropagation(); openApiKeyModal('${p.id}')" title="Manage API Key" class="p-1 rounded-lg bg-slate-800/90 hover:bg-cyan-500/20 text-cyan-400 shrink-0 transition">
+                <i data-lucide="key-round" class="w-3 h-3"></i>
+              </button>
             </div>
             <div class="flex items-end justify-between gap-2">
               <div>
@@ -1422,19 +1488,24 @@ CREATE POLICY "Allow all access to usage_logs"
         const cost = pLogs.reduce((s, l) => s + Number(l.cost || 0), 0);
         const left = Math.max(0, p.dailyTokenLimit - used);
         const pct = Math.min(100, Math.round((used / Math.max(1, p.dailyTokenLimit)) * 100));
+        const hasKey = hasKeyConfigured(p);
+        const keyBadge = hasKey
+          ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 font-mono text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${getDisplayKey(p, false)}</span>`
+          : `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25 text-[10px]">No Key Set</span>`;
         const badge = pct >= 90 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">Reached (${pct}%)</span>` :
                       pct >= alertThreshold ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Near (${pct}%)</span>` :
                       `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">OK (${pct}%)</span>`;
         return `
           <tr class="hover:bg-white/[0.02]">
             <td class="px-5 py-3.5 font-medium text-white">${p.name}<div class="text-[10px] text-slate-400">${p.model}</div></td>
-            <td class="px-4 py-3.5 font-mono text-slate-400">${maskKey(p.apiKey)}</td>
+            <td class="px-4 py-3.5">${keyBadge}</td>
             <td class="px-4 py-3.5 text-white font-semibold">${fmtNum(used)}</td>
             <td class="px-4 py-3.5 text-emerald-400">${fmtNum(left)}</td>
             <td class="px-4 py-3.5">${badge}</td>
             <td class="px-4 py-3.5 text-white">${fmtCost(cost)}</td>
             <td class="px-4 py-3.5 font-mono text-amber-300">${p.renewalTime || '00:00'}</td>
             <td class="px-5 py-3.5 text-right space-x-1.5">
+              <button onclick="openApiKeyModal('${p.id}')" title="Manage API Key" class="p-1.5 rounded-lg bg-slate-800 text-cyan-400 hover:bg-cyan-500/20"><i data-lucide="key-round" class="w-3.5 h-3.5"></i></button>
               <button onclick="resetDailyCounter('${p.id}')" title="Reset Today's Counter" class="p-1.5 rounded-lg bg-slate-800 text-cyan-400 hover:bg-slate-700"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i></button>
               <button onclick="editProvider('${p.id}')" title="Edit" class="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"><i data-lucide="edit-2" class="w-3.5 h-3.5"></i></button>
               <button onclick="confirmDeleteProvider('${p.id}', '${p.name}')" title="Delete" class="p-1.5 rounded-lg bg-slate-800 text-rose-400 hover:bg-rose-500/20"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
@@ -1443,24 +1514,65 @@ CREATE POLICY "Allow all access to usage_logs"
       }).join('');
     }
 
-    function renderLimitsGrid() {
-      const dayLogs = usageLogs.filter(l => l.date === selectedDate);
-      document.getElementById('limits-cards-grid').innerHTML = providers.map(p => {
-        const used = dayLogs.filter(l => l.providerId === p.id).reduce((s, l) => s + Number(l.tokens || 0), 0);
-        const pct = Math.min(100, Math.round((used / Math.max(1, p.dailyTokenLimit)) * 100));
+    function renderApiKeysView() {
+      const container = document.getElementById('api-keys-list');
+      if (!container) return;
+      const localKeys = getLocalKeys();
+      container.innerHTML = providers.map(p => {
+        const hasKey = hasKeyConfigured(p);
+        const isRevealed = Boolean(revealedKeys[p.id]);
+        const hasLocalFull = Boolean(localKeys[p.id]);
+        const displayVal = hasKey ? getDisplayKey(p, isRevealed) : 'No API Key configured';
+        const testRes = keyTestStatus[p.id];
         return `
-          <div class="glass-card rounded-2xl p-5 space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="font-bold text-white">${p.name}</div>
-              <span class="text-[11px] font-mono text-amber-300">Resets ${p.renewalTime || '00:00'}</span>
+          <div class="glass-card rounded-2xl p-5 space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0" style="background:${p.color}25; border:1px solid ${p.color}55; color:${p.color}">
+                  ${p.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div class="min-w-0">
+                  <h3 class="text-sm font-bold text-white truncate">${p.name}</h3>
+                  <p class="text-[11px] text-slate-400 truncate">${p.model}</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold border shrink-0 ${hasKey ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">
+                ${hasKey ? 'Connected' : 'No Key Set'}
+              </span>
             </div>
-            <div class="text-2xl font-bold text-white font-mono" data-countdown="${p.renewalTime || '00:00'}">${getCountdown(p.renewalTime)}</div>
-            <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
-              <div class="h-full rounded-full" style="width:${pct}%; background:${p.color}"></div>
+
+            <!-- Masked API Key Field -->
+            <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-sky-500/20">
+              <code class="text-xs font-mono truncate ${hasKey ? 'text-cyan-200' : 'text-slate-500'}">${displayVal}</code>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="toggleRevealKey('${p.id}')" title="${isRevealed ? 'Hide key' : 'Show key'}" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition">
+                  <i data-lucide="${isRevealed ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
+                </button>
+                <button type="button" onclick="copyProviderKey('${p.id}')" title="Copy key" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-cyan-300 transition">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
             </div>
-            <div class="flex justify-between text-xs text-slate-400">
-              <span>Used: ${fmtNum(used)}</span>
-              <span>Limit: ${fmtNum(p.dailyTokenLimit)}</span>
+
+            <!-- Storage & Test Feedback -->
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span class="text-slate-400">
+                Storage: <span class="${hasLocalFull ? 'text-cyan-300' : 'text-slate-300'} font-medium">${hasLocalFull ? 'Full (Local) + Masked (Supabase)' : hasKey ? 'Masked (Supabase)' : 'None'}</span>
+              </span>
+              ${testRes ? `<span class="px-2 py-0.5 rounded-full border ${testRes.cls}">${testRes.label}</span>` : ''}
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-sky-500/10">
+              <button type="button" onclick="openApiKeyModal('${p.id}')" class="flex-1 min-w-[110px] px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-blue-500/20 hover:from-cyan-500/30 hover:to-blue-500/30 border border-cyan-500/30 text-xs font-medium text-cyan-200 flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> ${hasKey ? 'Edit Key' : 'Add Key'}
+              </button>
+              <button type="button" onclick="testProviderKey('${p.id}')" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-sky-500/20 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+                <i data-lucide="activity" class="w-3.5 h-3.5 text-emerald-400"></i> Test
+              </button>
+              <button type="button" onclick="removeProviderKey('${p.id}')" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-medium text-rose-300 flex items-center gap-1.5 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear
+              </button>
             </div>
           </div>`;
       }).join('');
@@ -1535,6 +1647,121 @@ CREATE POLICY "Allow all access to usage_logs"
       input.type = input.type === 'password' ? 'text' : 'password';
     };
 
+    window.updateProviderFormKeyPreview = function() {
+      const name = document.getElementById('pf-name').value || '';
+      const raw = document.getElementById('pf-apikey').value || '';
+      document.getElementById('pf-key-mask-preview').textContent = raw ? maskKey(raw) : 'Not set';
+      const v = validateKeyFormat(name, raw);
+      const badge = document.getElementById('pf-key-validation-badge');
+      badge.textContent = v.label;
+      badge.className = `px-2 py-0.5 rounded-full border ${v.cls}`;
+    };
+
+    // API Key Modal & Card Actions
+    window.openApiKeyModal = function(providerId) {
+      populateSelects();
+      const sel = document.getElementById('ak-provider');
+      if (providerId && providers.some(p => p.id === providerId)) sel.value = providerId;
+      document.getElementById('ak-input').type = 'password';
+      document.getElementById('ak-input').value = getLocalKeys()[sel.value] || '';
+      document.getElementById('ak-save-local').checked = true;
+      updateApiKeyModalPreview();
+      document.getElementById('api-key-modal').classList.remove('hidden');
+      document.getElementById('api-key-modal').classList.add('flex');
+      lucide.createIcons();
+    };
+    window.closeApiKeyModal = function() {
+      document.getElementById('api-key-modal').classList.add('hidden');
+      document.getElementById('api-key-modal').classList.remove('flex');
+    };
+    window.onApiKeyProviderChange = function() {
+      const pid = document.getElementById('ak-provider').value;
+      document.getElementById('ak-input').value = getLocalKeys()[pid] || '';
+      updateApiKeyModalPreview();
+    };
+    window.toggleModalApiKeyVisibility = function() {
+      const inp = document.getElementById('ak-input');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    };
+    window.updateApiKeyModalPreview = function() {
+      const pid = document.getElementById('ak-provider').value;
+      const p = providers.find(x => x.id === pid);
+      const raw = document.getElementById('ak-input').value || '';
+      document.getElementById('ak-mask-preview').textContent = raw ? maskKey(raw) : (p?.apiKey ? maskKey(p.apiKey) : 'No Key Set');
+      const v = validateKeyFormat(p?.name || '', raw);
+      const badge = document.getElementById('ak-validation-badge');
+      badge.textContent = v.label;
+      badge.className = `px-2 py-0.5 rounded-full border ${v.cls}`;
+    };
+    window.handleSaveApiKey = async function(e) {
+      e.preventDefault();
+      const pid = document.getElementById('ak-provider').value;
+      const raw = document.getElementById('ak-input').value.trim();
+      const saveLocal = document.getElementById('ak-save-local').checked;
+      const p = providers.find(x => x.id === pid);
+      if (!p) return;
+      const masked = raw ? maskKey(raw) : '';
+
+      if (usingSupabase && supabaseClient) {
+        const { error } = await supabaseClient.from('ai_providers').update({ api_key_masked: masked }).eq('id', pid);
+        if (error) { showToast('Supabase error: ' + error.message, 'error'); return; }
+      }
+      p.apiKey = masked;
+      if (saveLocal && raw) setLocalKey(pid, raw);
+      else if (!raw) setLocalKey(pid, '');
+      saveLocalState();
+      keyTestStatus[pid] = validateKeyFormat(p.name, raw);
+      renderAll();
+      closeApiKeyModal();
+      showToast(`API key updated for ${p.name}!`, 'success');
+    };
+    window.clearApiKeyFromModal = async function() {
+      const pid = document.getElementById('ak-provider').value;
+      await window.removeProviderKey(pid);
+      closeApiKeyModal();
+    };
+    window.removeProviderKey = async function(pid) {
+      const p = providers.find(x => x.id === pid);
+      if (!p) return;
+      if (usingSupabase && supabaseClient) {
+        const { error } = await supabaseClient.from('ai_providers').update({ api_key_masked: '' }).eq('id', pid);
+        if (error) { showToast('Supabase error: ' + error.message, 'error'); return; }
+      }
+      p.apiKey = '';
+      setLocalKey(pid, '');
+      delete revealedKeys[pid];
+      delete keyTestStatus[pid];
+      saveLocalState();
+      renderAll();
+      showToast(`API key removed for ${p.name}`, 'info');
+    };
+    window.toggleRevealKey = function(pid) {
+      const hasLocal = Boolean(getLocalKeys()[pid]);
+      if (!hasLocal && !revealedKeys[pid]) {
+        showToast('Only the masked key is stored in Supabase. Add key locally to reveal full text.', 'info');
+        return;
+      }
+      revealedKeys[pid] = !revealedKeys[pid];
+      renderApiKeysView();
+      lucide.createIcons();
+    };
+    window.copyProviderKey = function(pid) {
+      const p = providers.find(x => x.id === pid);
+      if (!p) return;
+      const val = getLocalKeys()[pid] || (p.apiKey ? maskKey(p.apiKey) : '');
+      copyTextSafe(val, `Copied ${p.name} API key!`);
+    };
+    window.testProviderKey = function(pid) {
+      const p = providers.find(x => x.id === pid);
+      if (!p) return;
+      const candidate = getLocalKeys()[pid] || p.apiKey || '';
+      const res = validateKeyFormat(p.name, candidate);
+      keyTestStatus[pid] = res;
+      renderApiKeysView();
+      lucide.createIcons();
+      showToast(`${p.name}: ${res.label}`, res.valid ? 'success' : 'error');
+    };
+
     window.openLogModal = function() {
       document.getElementById('log-modal').classList.remove('hidden');
       document.getElementById('log-modal').classList.add('flex');
@@ -1583,11 +1810,13 @@ CREATE POLICY "Allow all access to usage_logs"
       e.preventDefault();
       const editId = document.getElementById('edit-provider-id').value;
       const id = editId || document.getElementById('pf-name').value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const rawApiKey = document.getElementById('pf-apikey').value.trim();
+      const saveLocalFull = document.getElementById('pf-save-local-full')?.checked;
       const data = {
         id,
         name: document.getElementById('pf-name').value.trim(),
         model: document.getElementById('pf-model').value.trim(),
-        apiKey: document.getElementById('pf-apikey').value.trim(),
+        apiKey: maskKey(rawApiKey),
         endpoint: document.getElementById('pf-endpoint').value.trim(),
         dailyTokenLimit: Number(document.getElementById('pf-daily-tokens').value),
         monthlyTokenLimit: Number(document.getElementById('pf-monthly-tokens').value),
@@ -1603,6 +1832,7 @@ CREATE POLICY "Allow all access to usage_logs"
         const { error } = await supabaseClient.from('ai_providers').upsert(mapProviderToDb(data));
         if (error) { showToast('Supabase error: ' + error.message, 'error'); return; }
       }
+      if (saveLocalFull && rawApiKey) setLocalKey(id, rawApiKey);
       const idx = providers.findIndex(p => p.id === id);
       if (idx >= 0) providers[idx] = data; else providers.push(data);
       saveLocalState();
