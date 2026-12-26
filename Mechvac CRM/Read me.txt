@@ -1,0 +1,28 @@
+MY WORK DIARY
+
+This replaces the old Mechvac CRM page. It uses the same Supabase database and
+the same sign-in, so your saved entries appear in it. No new database setup is
+needed if the old page already works.
+
+START
+- On this computer: extract the zip and double-click index.html.
+- Online or on your phone: replace the old index.html in your GitHub Pages
+  repository with this one, then reload the page.
+- Before you replace it, open the old page and use Activity log > Export CSV
+  to keep a backup. Keep the old index.html too.
+- Use only this page from now on. The old page would show the "report sent"
+  marks as blank entries.
+
+FIRST-TIME SETUP (only if the old page was never connected)
+1. In Supabase > SQL Editor, paste setup.sql and click Run.
+2. Authentication > Users > Add user. Enter your email and a strong password,
+   and tick "Auto Confirm User".
+3. Turn off new user sign-ups, unless another app of yours needs them.
+
+GOOD TO KNOW
+- "Create Outlook draft" makes the email. You check it and press Send yourself,
+  then tap "Mark as sent".
+- Customers > open a company > History sheet shows the full record. Tap
+  "Save as PDF" there, then choose "Save as PDF" as the printer.
+- Follow-ups are now kept for each person, not for the whole company.
+- Never upload setup.sql, your Excel file or exports to a public repository.
