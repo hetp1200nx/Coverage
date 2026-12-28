@@ -2,7 +2,8 @@
 
 ## Run
 Unzip the folder and double-click `index.html` (Chrome or Edge). Nothing to install, no API key.
-Internet is needed for the satellite imagery (Esri World Imagery), labels (OpenFreeMap) and libraries.
+Keep the `vendor` folder next to `index.html`: it holds the map, geometry and Excel libraries (MapLibre GL 4.7.1, Turf 7.1.0, SheetJS 0.18.5).
+Internet is needed for the satellite imagery (Esri World Imagery) and labels (OpenFreeMap).
 Esri's public imagery service has its own terms of use; check them before commercial or public use.
 
 ## Three views
@@ -19,6 +20,11 @@ their potential rating and applications are a desk judgement, so confirm on visi
 - Pending Verification = directory listing or parent-company assumption. Untick "Count pending" to exclude it.
 - Pins are placed at locality level (not surveyed), so check cities near the edge of a circle.
 - The list is not complete. Some dealers have no address yet and do not appear on the map.
+
+## Back up your work
+Shortlist, visit status, notes, added companies and brand edits are saved in this browser only.
+Manage data > **Full backup** downloads all of them in one file. **Restore backup** brings them back or moves them to another
+computer: brand data is replaced by the file, the rest is combined with what is there. Reset data downloads a backup first.
 
 ## Update data
 Manage data > add / edit / delete, or Export CSV, edit in Excel, Import. Edits are saved in this browser only:

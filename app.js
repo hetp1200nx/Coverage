@@ -1,8 +1,10 @@
 (()=>{
+const stop=m=>{const d=document.createElement('div');d.setAttribute('role','alert');d.style.cssText='position:fixed;inset:0;z-index:99;display:grid;place-items:center;padding:24px;background:#0b1315;color:#fff;font:16px system-ui;text-align:center';d.textContent=m;document.body.append(d)};
+if(!window.maplibregl||!window.turf||!window.XLSX||!window.SEED||!window.AREAS)return stop('Some files of this page did not load. Keep index.html, app.js, data.js, areas.js and the vendor folder together, then reload.');
 const KEY='mechvac-coverage-v2', $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let D=JSON.parse(JSON.stringify(SEED));
-try{const s=localStorage.getItem(KEY);if(s)D.brands=JSON.parse(s)}catch(e){}
+try{const s=localStorage.getItem(KEY);const b=s&&JSON.parse(s);if(Array.isArray(b)&&b.length&&b.every(x=>x&&x.brand&&Array.isArray(x.service_centres)))D.brands=b}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D.brands))}catch(e){alert('This browser blocked saving. Export CSV to keep your changes.')}};
 const COLORS=['#0891b2','#8b5cf6','#059669','#db2777','#b7791f','#2563eb','#dc2626','#4d7c0f'];
 let sel=['Busch'], mode='cover', counter=['Busch','Leybold','Edwards','Atlas Copco'], anyMissing=false, potential='', picked=new Set(), popup=null, ready=false, tab='list', track={};
@@ -33,17 +35,18 @@ const colour=n=>sel.length>1?COLORS[sel.indexOf(n)%COLORS.length]:'#22d3ee';
 const circle=(r,props)=>turf.circle([+r.longitude,+r.latitude],radius(),{steps:96,units:'kilometers',properties:props});
 const FC=f=>({type:'FeatureCollection',features:f});
 
-const map=new maplibregl.Map({container:'map',attributionControl:false,bounds:INDIA,fitBoundsOptions:{padding:pad()},style:{version:8,
+let map;try{map=new maplibregl.Map({container:'map',attributionControl:false,bounds:INDIA,fitBoundsOptions:{padding:pad()},style:{version:8,
  glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
  sources:{sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community'},
   ofm:{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'Labels © <a href="https://openfreemap.org">OpenFreeMap</a> © OpenMapTiles © OpenStreetMap contributors'}},
  layers:[{id:'sat',type:'raster',source:'sat',paint:{'raster-saturation':-0.1,'raster-brightness-max':0.85}},
   {id:'roads',type:'line',source:'ofm','source-layer':'transportation',minzoom:8,filter:['in',['get','class'],['literal',['motorway','trunk','primary']]],paint:{'line-color':'#fde68a','line-opacity':.55,'line-width':1.2}},
-  {id:'places',type:'symbol',source:'ofm','source-layer':'place',filter:['in',['get','class'],['literal',['state','city','town']]],layout:{'text-field':['coalesce',['get','name_en'],['get','name']],'text-font':['Noto Sans Regular'],'text-size':12},paint:{'text-color':'#fff','text-halo-color':'#000','text-halo-width':1.4}}]}});
+  {id:'places',type:'symbol',source:'ofm','source-layer':'place',filter:['in',['get','class'],['literal',['state','city','town']]],layout:{'text-field':['coalesce',['get','name_en'],['get','name']],'text-font':['Noto Sans Regular'],'text-size':12},paint:{'text-color':'#fff','text-halo-color':'#000','text-halo-width':1.4}}]}})}catch(e){return stop('The map could not start. Turn on graphics (hardware) acceleration in the browser settings, or open this page in Chrome or Edge.')}
 map.addControl(new maplibregl.NavigationControl(),'top-right');
 map.addControl(new maplibregl.ScaleControl(),'bottom-left');
 map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left');
 map.on('error',e=>{if(e.sourceId||/fetch|tile|load/i.test(e.error?.message||''))$('err').style.display='block'});
+map.on('idle',()=>{if(map.areTilesLoaded())$('err').style.display='none'});
 
 map.once('style.load',()=>{
  setTimeout(()=>{if(innerWidth<=860)document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')},1500);
@@ -77,7 +80,7 @@ map.once('style.load',()=>{
 function rec(n,i){const b=brand(n);return i<0?b.india_headquarters:b.service_centres[i]}
 function openRec(n,i){
  const r=rec(n,i);if(!r||!has(r))return;
- popup?.remove();
+ setView('map');popup?.remove();
  const sup=D.brands.filter(b=>b.service_centres.some(x=>x.address===r.address)).map(b=>b.brand);
  const web=/^https?:\/\//.test(r.website)?`<a href="${esc(r.website)}" target="_blank" rel="noopener">Source / website ↗</a>`:'';
  popup=new maplibregl.Popup({maxWidth:'300px'}).setLngLat([+r.longitude,+r.latitude]).setHTML(
@@ -221,7 +224,7 @@ function choose(n){
  $('load').classList.add('on');setTimeout(()=>{render(true);$('load').classList.remove('on')},250);
 }
 $('brands').onclick=e=>{const el=e.target.closest('.brand');if(el)choose(el.dataset.b)};
-$('brands').onkeydown=e=>{const el=e.target.closest('.brand');if(el&&e.key==='Enter')choose(el.dataset.b)};
+$('brands').onkeydown=e=>{const el=e.target.closest('.brand');if(el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();choose(el.dataset.b)}};
 $('search').oninput=list;
 $('brandTools').onchange=e=>{if(e.target.id!=='multi')return;if(!e.target.checked)sel=[sel[0]];else for(const n of ['Busch','Leybold','Edwards','Atlas Copco'])if(!sel.includes(n)&&brand(n))sel.push(n);render(true)};
 $('brandTools').onclick=e=>{const a=e.target.dataset.all;if(a===undefined)return;counter=a==='1'?D.brands.map(b=>b.brand):[];render(true)};
@@ -253,7 +256,7 @@ $('panel').onclick=e=>{
  if(e.target.id==='exSpots')return exportSpots();
  if(e.target.id==='tripCopy')return tripCopy(e.target);
  if(e.target.id==='tripCsv')return tripCsv();
- if(e.target.id==='tripClear'){picked.clear();persistPicked();panel();drawRoute(true);return}
+ if(e.target.id==='tripClear'){if(!confirm('Remove all areas from the trip? Your visit status and notes are kept.'))return;picked.clear();persistPicked();panel();drawRoute(true);return}
  const tp=e.target.closest('[data-t]');if(tp){if(!e.target.closest('select,input,button,a'))flyArea(tp.dataset.t);return}
  const spot=e.target.closest('[data-s]');if(spot){if(!e.target.closest('.row'))openSpot(spot.dataset.s);return}
  if(e.target.dataset.hide){sel=sel.filter(x=>x!==e.target.dataset.hide);render(false);return}
@@ -290,6 +293,8 @@ $('adminBtn').onclick=()=>{$('eBrand').value=sel[0];$('editor').innerHTML='';adm
 $('close').onclick=()=>$('dlg').close();
 $('eBrand').onchange=()=>{$('editor').innerHTML='';admin()};
 $('addBrand').onclick=()=>{const n=prompt('Brand name')?.trim();if(!n||brand(n))return;D.brands.push({brand:n,note:'',india_headquarters:null,service_centres:[]});save();admin();$('eBrand').value=n;admin();list()};
+$('delBrand').onclick=()=>{const b=brand($('eBrand').value);if(D.brands.length<2)return alert('Keep at least one brand.');if(!confirm(`Delete ${b.brand} and its ${b.service_centres.length} locations?`))return;
+ D.brands=D.brands.filter(x=>x!==b);sel=sel.filter(brand);if(!sel.length)sel=[D.brands[0].brand];counter=counter.filter(brand);save();$('editor').innerHTML='';admin();filters();render(true)};
 $('addRec').onclick=()=>edit(null,blank());
 $('addHq').onclick=()=>edit(-1,brand($('eBrand').value).india_headquarters||blank());
 $('rows').onclick=e=>{const b=brand($('eBrand').value),d=e.target.dataset;
@@ -314,7 +319,19 @@ $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
    if(i<0){b.service_centres.push(o);added++}else{b.service_centres[i]={...b.service_centres[i],...o};updated++}}
   save();admin();filters();render(false);alert(`Imported: ${added} added, ${updated} updated, ${skipped} skipped.`);
  }catch(err){alert('Could not read that file: '+err.message)}e.target.value=''};
-$('reset').onclick=()=>{if(confirm('Discard your edits and restore the researched data?')){try{localStorage.removeItem(KEY)}catch(e){}D=JSON.parse(JSON.stringify(SEED));sel=['Busch'];counter=counter.filter(brand);admin();filters();render(true)}};
+$('reset').onclick=()=>{if(confirm('Discard your edits and restore the researched data? A backup file of your current data is downloaded first.')){backup();try{localStorage.removeItem(KEY)}catch(e){}D=JSON.parse(JSON.stringify(SEED));sel=['Busch'];counter=counter.filter(brand);admin();filters();render(true)}};
+/* backup of everything kept in this browser: brand data, shortlist, visit status and notes, added companies */
+function backup(){const a=document.createElement('a'),t=new Date(),day=new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'mechvac-coverage',version:1,at:t.toISOString(),brands:D.brands,shortlist:[...picked],track,companies:myCo})],{type:'application/json'}));a.download=`coverage-backup-${day}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$('bkSave').onclick=backup;
+$('bkLoad').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(x){}
+ const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ if(j?.app!=='mechvac-coverage'||!Array.isArray(j.brands)||!j.brands.length||!j.brands.every(b=>obj(b)&&typeof b.brand==='string'&&Array.isArray(b.service_centres)&&b.service_centres.every(obj)))return alert('This is not a Coverage backup file.');
+ if(!confirm(`Restore the backup of ${String(j.at||'').slice(0,10)}? Brand data is replaced by the file. Shortlist, notes and companies are combined with yours. A backup of the current state is downloaded first.`))return;
+ backup();D.brands=j.brands;(Array.isArray(j.shortlist)?j.shortlist:[]).forEach(n=>picked.add(n));
+ if(obj(j.track))for(const [k,v] of Object.entries(j.track))if(!track[k]&&obj(v))track[k]=v;
+ if(obj(j.companies))for(const [k,l] of Object.entries(j.companies))if(Array.isArray(l)){const have=new Set((myCo[k]||[]).map(c=>c.n+'|'+c.s));myCo[k]=[...(myCo[k]||[]),...l.filter(c=>obj(c)&&c.n&&!have.has(c.n+'|'+c.s))]}
+ save();persistPicked();saveTrack();saveCo();sel=sel.filter(brand);if(!sel.length)sel=[D.brands[0].brand];counter=counter.filter(brand);admin();filters();render(true);alert('Backup restored.')};
 /* ---------- v5 features ---------- */
 const persistPicked=()=>{try{localStorage.setItem('mechvac-approach',JSON.stringify([...picked]))}catch(e){}};
 const statusSel=n=>`<select data-st="${esc(n)}" aria-label="Visit status">${STATUSES.map(x=>`<option ${((track[n]||{}).s||'To visit')===x?'selected':''}>${x}</option>`).join('')}</select>`;
@@ -372,7 +389,7 @@ function openCo(name){const a=AREAS.find(x=>x.name===name);if(!a)return;
  const pb=$('pbody');pb.classList.remove('swap');void pb.offsetWidth;pb.classList.add('swap');pb.scrollTop=0;
  panel();map.flyTo({center:[a.longitude,a.latitude],zoom:9,duration:1300,offset:shift()});drawCo()}
 const coList=()=>{const a=AREAS.find(x=>x.name===coArea),re=secTest(coSector);
- const mine=(myCo[coArea]||[]).filter(c=>!coSector||c.s===coSector||!c.s).map((c,i)=>({...c,mine:1,i}));
+ const mine=(myCo[coArea]||[]).map((c,i)=>({...c,mine:1,i})).filter(c=>!coSector||c.s===coSector||!c.s);
  const osm=(coRes||[]).filter(c=>!re||re.test(c.n+' '+c.tags)).map(c=>({...c}));
  return{a,mine,osm}};
 function coPanel(){const {a,mine,osm}=coList();if(!a)return;
@@ -396,19 +413,20 @@ function coPanel(){const {a,mine,osm}=coList();if(!a)return;
 function drawCo(){if(!ready)return;const {a,mine,osm}=coList();
  const f=[...osm.filter(c=>c.lat).map(c=>turf.point([c.lon,c.lat],{n:c.n,t:c.t||'',g:mapsLink(c.n,a),mine:0})),...mine.filter(c=>c.lat).map(c=>turf.point([c.lon,c.lat],{n:c.n,t:c.note||'',g:mapsLink(c.n,a),mine:1}))];
  map.getSource('co')?.setData(FC(f))}
-async function coLoad(){const a=AREAS.find(x=>x.name===coArea);if(!a||coBusy)return;coBusy=true;coMsg='Contacting OpenStreetMap…';coPanel();
+async function coLoad(){const a=AREAS.find(x=>x.name===coArea);if(!a||coBusy)return;const here=()=>{if(tab==='co')coPanel()};coBusy=true;coMsg='Contacting OpenStreetMap…';coPanel();
  const R=coRad*1000,all=Object.values(SECRE).join('|'),aro=`(around:${R},${a.latitude},${a.longitude})`;
  const q=`[out:json][timeout:25];(`+['"man_made"="works"','"industrial"','"office"="company"','"building"="industrial"','"landuse"="industrial"','"craft"','"factory"'].map(t=>`nwr${aro}["name"][${t}];`).join('')+`nwr${aro}["name"~"${all}",i]["shop"!~"."]["highway"!~"."]["amenity"!~"."];);out center tags 600;`;
  let data=null,err='';
  for(const url of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
   try{const r=await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(!r.ok)throw new Error('HTTP '+r.status);data=await r.json();break}catch(e){err=e.message}}
  coBusy=false;
- if(!data){coMsg='Could not reach OpenStreetMap ('+err+'). Check the internet or office firewall, or use the Google Maps button.';coPanel();return}
+ if(coArea!==a.name){coMsg='';return here()} // another area was opened while this one was loading
+ if(!data){coMsg='Could not reach OpenStreetMap ('+err+'). Check the internet or office firewall, or use the Google Maps button.';here();return}
  const seen=new Set(),out=[];
  for(const e of data.elements){const t=e.tags||{},n=(t.name||t['name:en']||'').trim(),lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(!n||lat==null)continue;const key=n.toLowerCase();if(seen.has(key))continue;seen.add(key);
   const kind=t.man_made==='works'||t.factory?'Factory / works':t.office?'Company office':t.landuse==='industrial'?'Industrial area':t.craft?('Workshop: '+t.craft):t.industrial?('Industrial: '+t.industrial):'Business';
   out.push({n,lat,lon,t:kind+(t['addr:city']?' · '+t['addr:city']:''),tags:Object.entries(t).filter(([k])=>/^(industrial|product|craft|factory|description|operator)$/.test(k)).map(x=>x[1]).join(' '),d:turf.distance([a.longitude,a.latitude],[lon,lat])})}
- out.sort((x,y)=>x.d-y.d);coRes=out;coMsg=`${out.length} named places found within ${coRad} km (OpenStreetMap, loaded just now).`;coPanel();drawCo();
+ out.sort((x,y)=>x.d-y.d);coRes=out;coMsg=`${out.length} named places found within ${coRad} km (OpenStreetMap, loaded just now).`;here();if(tab!=='co')return;drawCo();
  if(out.length)map.flyTo({center:[a.longitude,a.latitude],zoom:coRad>15?9:10,duration:900,offset:shift()})}
 function coCsv(){const {a,mine,osm}=coList(),nm=coSector?SECTORS[coSector].name:'All';
  const rows=[...mine.map(c=>({Area:a.name,State:a.state,Industry:nm,Company:c.n,Source:'Added by me',Contact:c.p||'',Note:c.note||'','Km from centre':'','Google Maps':mapsLink(c.n,a)})),...osm.map(c=>({Area:a.name,State:a.state,Industry:nm,Company:c.n,Source:'OpenStreetMap',Contact:'',Note:c.t,'Km from centre':c.d.toFixed(1),'Google Maps':mapsLink(c.n,a)}))];
@@ -419,7 +437,7 @@ $('pbody').addEventListener('click',e=>{if(tab!=='co')return;const t=e.target;
  if(t.id==='coBack'){tab='list';render(false);map.getSource('co')?.setData(FC([]));return}
  if(t.id==='coLoad')return coLoad();if(t.id==='coCsv')return coCsv();
  if(t.id==='coAdd'){const n=$('coN').value.trim();if(!n)return;(myCo[coArea]=myCo[coArea]||[]).push({n,p:$('coP').value.trim(),note:$('coNote').value.trim(),s:coSector});saveCo();panel();drawCo();return}
- const d=t.closest('[data-cdel]');if(d){const i=+d.dataset.cdel;myCo[coArea].splice(i,1);saveCo();panel();drawCo();return}
+ const d=t.closest('[data-cdel]');if(d){const i=+d.dataset.cdel;if(!confirm(`Remove ${myCo[coArea][i].n}?`))return;myCo[coArea].splice(i,1);saveCo();panel();drawCo();return}
  const f=t.closest('[data-cf]');if(f&&!t.closest('a,button')){const {mine,osm}=coList(),v=f.dataset.cf,c=v[0]==='m'?mine.find(x=>x.i===+v.slice(1)):osm[+v.slice(1)];if(c&&c.lat){if(innerWidth<=860)setView('map');map.flyTo({center:[c.lon,c.lat],zoom:14,duration:1200,offset:shift()})}}});
 $('pbody').addEventListener('change',e=>{if(e.target.id==='coR')coRad=+e.target.value});
 /* global search */

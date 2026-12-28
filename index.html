@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mechvac Vacuum Service Coverage Intelligence</title>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23f5a524'/%3E%3Ctext x='16' y='23' font-family='Arial' font-weight='700' font-size='20' text-anchor='middle' fill='%233b1d00'%3EM%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
 :root{--bg:#eef3f4;--sf:#fff;--sf2:#edf3f4;--line:#d9e3e6;--tx:#10242b;--mu:#566b73;--ac:#0b7f96;--ac-ink:#fff;--soft:#dff1f4;--rd:#c62828;--gr:#0f7a4d;--am:#96600a;--cy:#0b7f96;--or:#c2560c;--glass:rgba(255,255,255,.86);--shadow:0 12px 32px -14px rgba(8,40,50,.45);--lw:304px;--rw:404px}
 :root[data-theme=dark]{--bg:#0b1315;--sf:#121d20;--sf2:#1b2a2e;--line:#2a3d42;--tx:#e8f1f2;--mu:#9bb0b5;--ac:#3cc3dc;--ac-ink:#06262d;--soft:#103038;--rd:#f87171;--gr:#34d399;--am:#fbbf24;--cy:#3cc3dc;--or:#fb923c;--glass:rgba(16,27,30,.86);--shadow:0 12px 32px -14px rgba(0,0,0,.8);color-scheme:dark}
@@ -154,13 +155,14 @@ nav{display:none}
 <nav><button data-view="brands">Brands</button><button data-view="map" class="on">Map</button><button data-view="list">Results</button></nav>
 <dialog id="dlg">
  <div class="row"><b style="font-size:16px">Manage data</b><span style="flex:1"></span><button id="close">Close</button></div>
- <div class="row" style="margin-top:8px"><select id="eBrand"></select><button id="addBrand">+ Brand</button><button id="addRec">+ Service centre</button><button id="addHq">Set / edit HQ</button>
+ <div class="row" style="margin-top:8px"><select id="eBrand"></select><button id="addBrand">+ Brand</button><button id="delBrand">Delete brand</button><button id="addRec">+ Service centre</button><button id="addHq">Set / edit HQ</button>
   <span style="flex:1"></span><button id="exCsv">Export CSV</button><button id="exXls">Export Excel</button><label>Import CSV/Excel <input type="file" id="imp" accept=".csv,.xlsx,.xls"></label><button id="reset">Reset data</button></div>
+ <div class="row" style="margin-top:8px"><button id="bkSave">Full backup</button><label>Restore backup <input type="file" id="bkLoad" accept=".json"></label><span class="mu">Covers brand data, shortlist, visit notes and companies you added. They are saved only in this browser.</span></div>
  <div id="editor"></div><div id="rows" style="overflow:auto;margin-top:8px"></div>
 </dialog>
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="https://unpkg.com/@turf/turf@7.1.0/turf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/turf.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
 <script src="data.js"></script>
 <script src="areas.js"></script>
 <script src="app.js"></script>
