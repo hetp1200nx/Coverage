@@ -3,6 +3,7 @@ const stop=m=>{const d=document.createElement('div');d.setAttribute('role','aler
 if(!window.maplibregl||!window.turf||!window.XLSX||!window.SEED||!window.AREAS)return stop('Some files of this page did not load. Keep index.html, app.js, data.js, areas.js and the vendor folder together, then reload.');
 const KEY='mechvac-coverage-v2', $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const phone=()=>matchMedia('(max-width:860px),(max-height:500px)').matches;
 let D=JSON.parse(JSON.stringify(SEED));
 try{const s=localStorage.getItem(KEY);const b=s&&JSON.parse(s);if(Array.isArray(b)&&b.length&&b.every(x=>x&&x.brand&&Array.isArray(x.service_centres)))D.brands=b}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D.brands))}catch(e){alert('This browser blocked saving. Export CSV to keep your changes.')}};
@@ -15,7 +16,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 try{picked=new Set(JSON.parse(localStorage.getItem('mechvac-approach')||'[]'))}catch(e){}
 const HOME=[73.18,22.31];
 // keep fitted areas clear of the floating panels
-const pad=()=>{if(innerWidth<=860)return{top:60,bottom:40,left:30,right:30};
+const pad=()=>{if(phone())return{top:60,bottom:40,left:30,right:30};
  const v=e=>{const r=e.getBoundingClientRect();return r.width&&getComputedStyle(e).visibility!=='hidden'?r:null};const l=v($('left')),p=v($('panel'));
  return{top:140,bottom:120,left:l?l.right+24:40,right:p?innerWidth-p.left+24:40}};
 const shift=()=>{const p=pad();return[(p.left-p.right)/2,(p.top-p.bottom)/2]};
@@ -49,7 +50,7 @@ map.on('error',e=>{if(e.sourceId||/fetch|tile|load/i.test(e.error?.message||''))
 map.on('idle',()=>{if(map.areTilesLoaded())$('err').style.display='none'});
 
 map.once('style.load',()=>{
- setTimeout(()=>{if(innerWidth<=860)document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')},1500);
+ setTimeout(()=>document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'),phone()?1500:6000);
  for(const s of ['veil','cov','pts','city','spot','route','stops','co'])map.addSource(s,{type:'geojson',data:FC([])});
  map.addLayer({id:'veil',type:'fill',source:'veil',paint:{'fill-color':'#ef4444','fill-opacity':.22}},'places');
  map.addLayer({id:'cov-fill',type:'fill',source:'cov',paint:{'fill-color':['get','fill'],'fill-opacity':0}},'places');
@@ -235,7 +236,9 @@ document.querySelector('.modes').onclick=e=>{const m=e.target.dataset.mode;if(!m
  $('radius').value=m==='cover'?'20':'100';$('fCity').value='';$('pbody').scrollTop=0;
  $('fCity').style.display=m==='cover'?'':'none';document.querySelectorAll('.cov').forEach(el=>el.style.display=m==='cover'?'':'none');
  render(true)};
-$('fbtn').onclick=()=>$('tools').classList.toggle('open');
+$('fbtn').onclick=()=>$('fbtn').setAttribute('aria-expanded',$('tools').classList.toggle('open'));
+// the key sits just above the filters, however many lines they need
+new ResizeObserver(()=>{const s=document.body.style;s.setProperty('--th',$('tools').offsetHeight+'px');s.setProperty('--kh',document.querySelector('.kpis').offsetHeight+'px')}).observe($('tools'));
 $('region').onchange=()=>render(true);
 new ResizeObserver(()=>map.resize()).observe($('mapwrap'));
 function openSpot(name){
@@ -385,7 +388,7 @@ const mapsLink=(n,a)=>'https://www.google.com/maps/search/?api=1&query='+encodeU
 const secTest=k=>k?new RegExp(SECRE[k],'i'):null;
 function openCo(name){const a=AREAS.find(x=>x.name===name);if(!a)return;
  if(coArea!==name){coArea=name;coSector=a.sectors[0]||'';coRes=null;coMsg=''}
- popup?.remove();document.body.classList.remove('full');tab='co';setView(innerWidth<=860?'list':'map');
+ popup?.remove();document.body.classList.remove('full');tab='co';setView(phone()?'list':'map');
  const pb=$('pbody');pb.classList.remove('swap');void pb.offsetWidth;pb.classList.add('swap');pb.scrollTop=0;
  panel();map.flyTo({center:[a.longitude,a.latitude],zoom:9,duration:1300,offset:shift()});drawCo()}
 const coList=()=>{const a=AREAS.find(x=>x.name===coArea),re=secTest(coSector);
@@ -438,7 +441,7 @@ $('pbody').addEventListener('click',e=>{if(tab!=='co')return;const t=e.target;
  if(t.id==='coLoad')return coLoad();if(t.id==='coCsv')return coCsv();
  if(t.id==='coAdd'){const n=$('coN').value.trim();if(!n)return;(myCo[coArea]=myCo[coArea]||[]).push({n,p:$('coP').value.trim(),note:$('coNote').value.trim(),s:coSector});saveCo();panel();drawCo();return}
  const d=t.closest('[data-cdel]');if(d){const i=+d.dataset.cdel;if(!confirm(`Remove ${myCo[coArea][i].n}?`))return;myCo[coArea].splice(i,1);saveCo();panel();drawCo();return}
- const f=t.closest('[data-cf]');if(f&&!t.closest('a,button')){const {mine,osm}=coList(),v=f.dataset.cf,c=v[0]==='m'?mine.find(x=>x.i===+v.slice(1)):osm[+v.slice(1)];if(c&&c.lat){if(innerWidth<=860)setView('map');map.flyTo({center:[c.lon,c.lat],zoom:14,duration:1200,offset:shift()})}}});
+ const f=t.closest('[data-cf]');if(f&&!t.closest('a,button')){const {mine,osm}=coList(),v=f.dataset.cf,c=v[0]==='m'?mine.find(x=>x.i===+v.slice(1)):osm[+v.slice(1)];if(c&&c.lat){if(phone())setView('map');map.flyTo({center:[c.lon,c.lat],zoom:14,duration:1200,offset:shift()})}}});
 $('pbody').addEventListener('change',e=>{if(e.target.id==='coR')coRad=+e.target.value});
 /* global search */
 let gHits=[];
@@ -460,10 +463,9 @@ $('base').onchange=()=>{const v=$('base').value,lab=v==='sat'?'none':'visible';
  for(const l of ['places','roads'])map.setLayoutProperty(l,'visibility',lab)};
 $('lcol').onclick=()=>{const on=document.body.classList.toggle('lclosed');$('lcol').textContent=on?'Show brands':'Hide brands';$('lcol').setAttribute('aria-pressed',on);setTimeout(()=>draw(true),420)};
 addEventListener('resize',movePill);document.fonts?.ready.then(movePill);
-const setTheme=t=>{document.documentElement.dataset.theme=t;$('theme').textContent=t==='dark'?'Light mode':'Dark mode';try{localStorage.setItem('mechvac-theme',t)}catch(e){}};
-let saved='light';try{saved=localStorage.getItem('mechvac-theme')||'light'}catch(e){}setTheme(saved);
-$('theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+const themeLabel=()=>{const v=themeMode();$('theme').textContent='Colours: '+v[0].toUpperCase()+v.slice(1)};themeLabel();
+$('theme').onclick=()=>{nextTheme();themeLabel();movePill()};
 $('wide').onclick=()=>{const on=document.body.classList.toggle('full');$('wide').textContent=on?'Show panels':'Full map';$('wide').setAttribute('aria-pressed',on);setTimeout(()=>draw(true),420)};
 filters();list();panel();movePill();
-if(innerWidth<=1100&&innerWidth>860){document.body.classList.add('lclosed');$('lcol').textContent='Show brands'}
+if(innerWidth<=1100&&!phone()){document.body.classList.add('lclosed');$('lcol').textContent='Show brands'}
 })();

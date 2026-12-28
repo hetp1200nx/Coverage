@@ -13,6 +13,10 @@ Esri's public imagery service has its own terms of use; check them before commer
 Shortlist areas with the checkbox, then export a CSV for the visit plan. The industrial areas are in `areas.js`;
 their potential rating and applications are a desk judgement, so confirm on visit.
 
+## Colours and screen sizes
+The **Colours** button has three settings: Auto follows the device's light or dark mode, Light and Dark stay fixed.
+On a phone, **Filters and key** opens the filters and the colour key.
+
 ## Read the numbers correctly
 - A red city means "outside mapped 20 km service-centre radius - potential opportunity". It does not prove the brand cannot serve it.
 - Verified = address found on the company's or channel partner's own website. It does not confirm that service is done there. Check the "role" tag.

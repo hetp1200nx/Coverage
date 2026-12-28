@@ -31,6 +31,10 @@ BACKUP AND RECOVER
 - Follow-ups > Plan dates gives follow-up dates to many high priority people at
   once, and can be undone straight after.
 
+COLOURS
+- The moon button (More on a phone) switches between Auto, Light and Dark. Auto
+  follows your device and is used until you pick one.
+
 GOOD TO KNOW
 - "Create Outlook draft" makes the email. You check it and press Send yourself,
   then tap "Mark as sent".
