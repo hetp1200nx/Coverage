@@ -1,8 +1,8 @@
 MY WORK DIARY
 
 This replaces the old Mechvac CRM page. It uses the same Supabase database and
-the same sign-in, so your saved entries appear in it. No new database setup is
-needed if the old page already works.
+the same sign-in, so your saved entries appear in it. The database was updated
+on 28 Dec 2026 to keep older versions of entries; nothing more to run.
 
 START
 - On this computer: extract the zip and double-click index.html.
@@ -19,10 +19,27 @@ FIRST-TIME SETUP (only if the old page was never connected)
    and tick "Auto Confirm User".
 3. Turn off new user sign-ups, unless another app of yours needs them.
 
+BACKUP AND RECOVER
+- Backup & recover > Download backup saves every entry in one file. Do it once
+  a week. The Today page reminds you after 7 days.
+- Restore from a backup file adds only entries that are missing. It never
+  overwrites an entry you already have.
+- Deleted or edited an entry by mistake? Backup & recover lists the older
+  versions. Tap Restore. This works for changes made after 28 Dec 2026.
+- If the page closes while you are typing, the Today page offers the unsaved
+  entry again.
+- Follow-ups > Plan dates gives follow-up dates to many high priority people at
+  once, and can be undone straight after.
+
+COLOURS
+- The moon button (More on a phone) switches between Auto, Light and Dark. Auto
+  follows your device and is used until you pick one.
+
 GOOD TO KNOW
 - "Create Outlook draft" makes the email. You check it and press Send yourself,
   then tap "Mark as sent".
 - Customers > open a company > History sheet shows the full record. Tap
   "Save as PDF" there, then choose "Save as PDF" as the printer.
 - Follow-ups are now kept for each person, not for the whole company.
-- Never upload setup.sql, your Excel file or exports to a public repository.
+- Never upload your Excel file, exports or backup files to GitHub. They hold
+  customer details.

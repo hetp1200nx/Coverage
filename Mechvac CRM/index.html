@@ -2,7 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f2f1">
+<script>
+/* colours: Auto follows the device's light or dark setting and changes with it; Light and Dark stay fixed */
+(()=>{const K="theme",m=matchMedia("(prefers-color-scheme: dark)");
+window.themeMode=()=>{let v;try{v=localStorage.getItem(K)}catch(e){}return v==="light"||v==="dark"?v:"auto"};
+window.applyTheme=()=>{const v=themeMode(),t=v==="auto"?(m.matches?"dark":"light"):v;document.documentElement.dataset.theme=t;document.querySelector('meta[name=theme-color]').content=t==="dark"?"#17130d":"#f6f2f1"};
+window.nextTheme=()=>{const l=["auto","light","dark"],v=l[(l.indexOf(themeMode())+1)%3];try{localStorage.setItem(K,v)}catch(e){}applyTheme();return v[0].toUpperCase()+v.slice(1)};
+m.addEventListener("change",applyTheme);addEventListener("storage",e=>{if(e.key===K)applyTheme()});applyTheme()})();
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23f5a524'/%3E%3Ctext x='16' y='23' font-family='Arial' font-weight='700' font-size='20' text-anchor='middle' fill='%233b1d00'%3EM%3C/text%3E%3C/svg%3E">
 <style>body{margin:0}[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -17,30 +27,39 @@
 <script>
 /* Supabase storage. Only the publishable key is here; row level security protects the data. */
 (()=>{const URL_="https://atztxylsndufchuwwpxr.supabase.co",KEY="sb_publishable_BkNgIgeR4F-6m1yLSyR_2w_nAN2WRYU",T="/rest/v1/crm_entries",S="mechvac-session";
-const $=id=>document.getElementById(id);let ses=null,cache=new Map,cb,refreshing,ready;
-try{ses=JSON.parse(localStorage.getItem(S))}catch(e){}
+const $=id=>document.getElementById(id);let ses=null,cache=new Map,cb,refreshing,ready,rev=0;
+const stored=()=>{try{return JSON.parse(localStorage.getItem(S))}catch(e){return null}};ses=stored();
 const keep=s=>{ses=s;try{s?localStorage.setItem(S,JSON.stringify(s)):localStorage.removeItem(S)}catch(e){}};
 async function auth(grant,body){const r=await fetch(URL_+"/auth/v1/token?grant_type="+grant,{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify(body)}),j=await r.json().catch(()=>({}));
  if(!r.ok)throw Object.assign(new Error(j.error_description||j.msg||"Sign-in failed"),{status:r.status});
  keep({access:j.access_token,refresh:j.refresh_token,until:Date.now()+(j.expires_in-60)*1000})}
-async function token(){if(Date.now()>ses.until){refreshing=refreshing||auth("refresh_token",{refresh_token:ses.refresh}).finally(()=>refreshing=null);
- try{await refreshing}catch(e){if(e.status>=400&&e.status<500){keep(null);location.reload()}throw e}}return ses.access}
-async function api(path,opt={}){const r=await fetch(URL_+path,{...opt,headers:{apikey:KEY,Authorization:"Bearer "+await token(),"Content-Type":"application/json",...opt.headers}});
+/* another open tab may already have renewed the sign-in: use its copy instead of an expired one */
+const adopt=()=>{const s=stored();if(s&&s.refresh&&s.refresh!==ses.refresh){ses=s;return true}return false};
+async function token(force){if(force||Date.now()>ses.until){if(!refreshing&&adopt()&&Date.now()<=ses.until)return ses.access;
+ refreshing=refreshing||auth("refresh_token",{refresh_token:ses.refresh}).finally(()=>refreshing=null);
+ try{await refreshing}catch(e){if([400,401,403].includes(e.status)){if(adopt())return ses.access;keep(null);location.reload()}throw e}}return ses.access}
+async function api(path,opt={}){const send=t=>fetch(URL_+path,{...opt,headers:{apikey:KEY,Authorization:"Bearer "+t,"Content-Type":"application/json",...opt.headers}});
+ let r=await send(await token());if(r.status===401)r=await send(await token(true));
  if(!r.ok){const j=await r.json().catch(()=>({}));throw Object.assign(new Error(j.message||r.status),{code:j.code||r.status})}return r}
 const emit=()=>cb&&cb({metadata:{},docs:[...cache].map(([id,d])=>({id,data:()=>d}))});
-async function load(){const next=new Map;for(let off=0;;off+=1000){const page=await(await api(T+"?select=id,data&order=id&limit=1000&offset="+off)).json();page.forEach(r=>next.set(r.id,r.data));if(page.length<1000)break}cache=next;emit()}
+async function load(){const at=rev,next=new Map;for(let off=0;;off+=1000){const page=await(await api(T+"?select=id,data&order=id&limit=1000&offset="+off)).json();page.forEach(r=>next.set(r.id,r.data));if(page.length<1000)break}
+ if(at!==rev)return load(); /* something was saved while loading: read again so it is not hidden */
+ cache=next;emit()}
 const upsert=list=>api(T+"?on_conflict=owner,id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(list.map(([id,data])=>({id,data,updated_at:new Date().toISOString()})))});
-window.bulk=async list=>{for(let i=0;i<list.length;i+=200){const part=list.slice(i,i+200);await upsert(part);part.forEach(([id,d])=>cache.set(id,d));emit()}};
-window.bulkDelete=async ids=>{for(let i=0;i<ids.length;i+=100){const part=ids.slice(i,i+100);await api(T+"?id=in.("+part.map(encodeURIComponent).join(",")+")",{method:"DELETE"});part.forEach(id=>cache.delete(id));emit()}};
+window.bulk=async list=>{for(let i=0;i<list.length;i+=200){const part=list.slice(i,i+200);await upsert(part);rev++;part.forEach(([id,d])=>cache.set(id,d));emit()}};
+window.bulkDelete=async ids=>{for(let i=0;i<ids.length;i+=100){const part=ids.slice(i,i+100);await api(T+"?id=in.("+part.map(encodeURIComponent).join(",")+")",{method:"DELETE"});rev++;part.forEach(id=>cache.delete(id));emit()}};
+/* older versions and deleted entries, kept by the database */
+window.pastVersions=async()=>(await api("/rest/v1/crm_history?select=hid,id,data,op,changed_at&id=not.like.report-*&order=hid.desc&limit=300")).json();
 const db={collection:name=>({onSnapshot:(f,fail)=>{if(name==="base")return setTimeout(()=>f({metadata:{},docs:[]}));cb=f;
   load().catch(e=>{const s=document.getElementById("status");fail&&fail(e);if(e.code==="PGRST205"||e.code==="42P01"||e.code===404)s.textContent="The crm_entries table is missing. Run setup.sql in Supabase, then reload."})},
- doc:id=>({set:async d=>{if(d.deleted){await api(T+"?id=eq."+encodeURIComponent(id),{method:"DELETE"});cache.delete(id)}else{await upsert([[id,d]]);cache.set(id,d)}emit()}})})};
+ doc:id=>({set:async d=>{if(d.deleted){await api(T+"?id=eq."+encodeURIComponent(id),{method:"DELETE"});rev++;cache.delete(id)}else{await upsert([[id,d]]);rev++;cache.set(id,d)}emit()}})})};
 function signIn(){return ready=ready||new Promise(done=>{if(ses)return done();$("login").hidden=false;$("le").focus();
  $("lf").onsubmit=async e=>{e.preventDefault();$("lm").textContent="Signing in…";try{await auth("password",{email:$("le").value.trim(),password:$("lp").value});$("lp").value="";$("login").hidden=true;done()}catch(err){$("lm").textContent=err.status?err.message:"Can't reach the database. Check your internet connection."}}})}
 const download=async({filename,data})=>{const a=document.createElement("a");a.href=window.URL.createObjectURL(new Blob([data]));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>window.URL.revokeObjectURL(a.href),1000)};
 window.claude={use:async n=>{if(n==="db"){await signIn();return db}return n==="downloads"?{save:download}:null}};
 window.canDraft=true;
-window.signOut=()=>{keep(null);location.reload()};
+window.signOut=async()=>{try{localStorage.removeItem("diary-draft")}catch(e){}
+ try{await Promise.race([api("/auth/v1/logout?scope=local",{method:"POST"}),new Promise(r=>setTimeout(r,3000))])}catch(e){}keep(null);location.reload()};
 /* pick up entries added on another device */
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cb&&ses)load().catch(()=>{})});})();
 </script>
@@ -218,6 +237,44 @@ main.fix{display:flex;flex-direction:column;overflow:hidden;padding-bottom:14px}
 .he{display:grid;grid-template-columns:118px 1fr;gap:14px;padding:11px 0;border-bottom:1px solid #eee7e0;break-inside:avoid}.hd b,.hd span{display:block}.hd span{font-size:11.5px;color:#6b645d}.ht{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}.hn{margin-top:6px;background:#fff3dc;border-radius:9px;padding:5px 10px;font-size:12.5px;width:fit-content;max-width:100%}
 @media screen and (max-width:600px){#hist{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}.hwrap{padding:10px}.hsheet{padding:14px}.hh{flex-direction:column}.hr{text-align:left}.hs{grid-template-columns:1fr 1fr}.he{grid-template-columns:1fr;gap:4px}.hd{display:flex;gap:10px;align-items:baseline}.htools label{min-width:calc(50% - 5px)}.htools label:first-child{flex-basis:100%}.htools button{flex:1}}
 @media print{html{color-scheme:light!important;background:#fff!important}.hsheet{padding:0;border-radius:0;box-shadow:none;max-width:none}}
+/* ---- alignment, colour and screen-size rules ---- */
+:root{--mut:#665e58}
+:root[data-theme="dark"]{--mut:#b8b1a5;--mine:#3d370f}
+#toast{background:var(--fg);color:var(--bg);font-weight:700;max-width:90vw;text-align:center}
+:root[data-theme="dark"] .tab.fab{background:var(--acc);color:var(--on)}
+#tabs{color:var(--mut);padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+label>:is(input,select,textarea){font-weight:500}
+.kids button span,.co .grow>*{min-width:0}
+.card>.grow>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}.card>.grow>div:first-child .tag{margin:0}
+.card>.grow>div:first-child button.l{overflow-wrap:anywhere}
+button.l{padding:10px 0;margin:-10px 0}
+.cal button small{font-size:11px;line-height:1.1}
+.kpi{display:flex;flex-direction:column;justify-content:flex-start}.chips{grid-auto-rows:1fr}
+.cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(560px,100%),1fr))}
+.selbar .m{overflow-wrap:anywhere}
+@media(max-width:1100px) and (min-width:801px){h1{font-size:25px}header{padding-inline:16px}main{padding-inline:16px}}
+@media(max-width:800px),(pointer:coarse){button:not(.l,.tab,.cal *),a.btn,select,input:not(.ck){min-height:40px}a.btn{display:inline-flex;align-items:center;justify-content:center}
+ .acts,.qk{gap:8px}.acts>*{font-size:13px}.acts select{max-width:none}.tools2 button{min-height:0}.ck{width:22px;height:22px}}
+@media(max-width:800px){
+ .chips{grid-template-columns:1fr 1fr;gap:10px}.kpi{padding:12px 14px}.kpi b{font-size:26px}
+ .tab{min-width:0;flex:1;padding:2px;white-space:nowrap}.tab.fab{flex:none}
+ .g{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:dense}
+ dialog{padding:18px;width:min(720px,96vw)}#hist{padding:0}
+ .tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tools>*{min-width:0;max-width:none;width:100%}
+ .chead .top{align-items:flex-start}.chead h2{font-size:16px;line-height:1.25}.chead{padding:10px 12px;gap:8px}.chead .acts{gap:6px}
+ .comp{padding:10px 12px}.dr td,.dr th{padding-inline:6px}.dr th:first-child,.dr td:first-child{width:38px;padding-left:12px}.dr td:nth-child(2){white-space:nowrap}
+}
+@media(max-width:560px){label:has(>#role),label:has(>#location),label:has(>#next){grid-column:1/-1}.chead h2{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
+@media(max-width:350px){.g:has(input[type=date]){grid-template-columns:minmax(0,1fr)}.panel h2{padding-inline:14px}main{padding-inline:12px}.tab{font-size:11px;letter-spacing:-.02em}}
+/* phone held sideways: one column, slim side rail, no wasted height */
+@media(max-height:500px) and (min-width:801px){
+ header{padding:8px 14px 4px}h1{font-size:20px}main{padding:8px 14px 14px}main.fix{padding-bottom:8px}
+ nav{margin:6px 0 6px 6px;padding-top:10px;border-radius:18px}nav a{padding-block:7px}.brand{padding-bottom:6px}.me{display:none}
+ .split{grid-template-columns:1fr}.split.open>.side{display:none}.split:not(.open)>.conv{display:none}.back{display:block}
+ body.conv header{display:none}.chead{padding:7px 12px;display:flex;align-items:center;gap:8px}.chead .top{flex:1;min-width:0}.chead h2{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}.chead .tag,.chead .av,.chead>.qk{display:none}
+ .comp{display:flex;padding:7px 10px;align-items:center}.comp textarea{height:42px;flex:1;min-width:210px;resize:none}.comp .row{flex:1;min-width:0;flex-wrap:nowrap}.comp .row>select{min-width:0}
+}
 </style>
 <nav id="nav" aria-label="Sections"></nav>
 <div class="shell">
@@ -276,7 +333,7 @@ main.fix{display:flex;flex-direction:column;overflow:hidden;padding-bottom:14px}
 <script>
 const $=id=>document.getElementById(id);
 const E="date company priority industry location name role number activity remarks next nextDate offer value extra".split(" ");
-const PAGES=[["today","Today"],["follow","Follow-ups"],["people","Customers"],["log","All entries"],["calendar","Calendar"],["report","Reports"],["visits","Visit planner"],["quality","Data check"]];
+const PAGES=[["today","Today"],["follow","Follow-ups"],["people","Customers"],["log","All entries"],["calendar","Calendar"],["report","Reports"],["visits","Visit planner"],["quality","Data check"],["safe","Backup & recover"]];
 let db,dl,docs=null,raw=new Map,all=[],accts=[],ths=[],sent=new Map,editing=null,queue=null,shown=50,page="today",sel={},flt={},rep=null,cal=null,open=new Set,drafts={},listTop=0;
 function el(t,a,...kids){const n=document.createElement(t);for(const k in a||{}){if(a[k]==null)continue;if(k in n&&k!=="list")n[k]=a[k];else n.setAttribute(k,a[k])}n.append(...kids.flat(3).filter(x=>x!=null&&x!==false));return n}
 const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
@@ -313,7 +370,8 @@ const hot=p=>/high/i.test(p);
 const nextOf=t=>t.rows[0].nextDate&&!t.rows[0].nextDone?t.rows[0].nextDate:"";
 const waiting=()=>ths.filter(nextOf).sort((a,b)=>nextOf(a).localeCompare(nextOf(b))||hot(b.priority)-hot(a.priority));
 const due=()=>waiting().filter(t=>nextOf(t)<=today());
-const digits=n=>{let d=String(n||"").replace(/\D/g,"").replace(/^0+/,"");if(d.length>=12&&d.startsWith("91"))d=d.slice(2);return d.length>=10?d.slice(0,10):""};
+/* first valid 10-digit number in the box. A number with a digit too many or too few gives "", so nobody else gets called by mistake */
+const digits=n=>{for(const part of String(n||"").split(/[\/,;&|\n]|\bor\b/i)){let d=part.replace(/\D/g,"").replace(/^0+/,"");if(d.length>=12&&d.length!==20&&d.startsWith("91"))d=d.slice(2).replace(/^0+/,"");if(d.length===20)d=d.slice(0,10);if(d.length===10)return d}return""};
 const tally=rows=>{const n=rows.filter(r=>r.stage==="New").length,f=rows.length-n;return plural(rows.length,"contact")+": "+n+" new, "+plural(f,"follow-up")};
 
 /* small pieces */
@@ -353,7 +411,7 @@ function card(t,list){const r=t.rows[0],n=nextOf(t),late=n&&n<today();
  return el("div",{className:"card"},av(t.company||t.name),el("div",{className:"grow"},el("div",null,link(t)," ",ptag(t.priority),n?tag(late?"Missed · "+nice(n):n===today()?"Today":nice(n),late?"bad":n===today()?"warn":""):null),el("div",{className:"m"},who(t)," ",copy(t.number)),
   el("div",{className:"said"},el("div",{className:"m"},"Last time, "+nice(r.date)+(r.activity?" · "+r.activity:"")),r.remarks||"No remarks",r.next?el("div",{className:"m"},"Next: "+r.next):null),
   el("div",{className:"acts"},reach(t),btn(n?"Done, add remark":"Add follow-up",()=>openForm(r,true,{queue:list}),"s p"),n?mover(t):null)))}
-const cards=(list,none,q)=>list.length?el("div",null,list.slice(0,shown).map(t=>card(t,q?list:null))):none;
+const cards=(list,none,q)=>list.length?el("div",{className:"cg"},list.slice(0,shown).map(t=>card(t,q?list:null))):none;
 function entry(r){return el("div",{className:"card"},av(r.company||r.name),el("div",{className:"grow"},el("div",null,link(r.th)," ",tag(r.stage==="New"?"New":"Follow-up "+(r.count-1),r.stage==="New"?"ok":"warn"),tag(r.activity)),el("div",{className:"m"},who(r)),el("div",{className:"r"},r.remarks||"")),btn("Edit",()=>openForm(r)))}
 
 /* calendar */
@@ -411,12 +469,13 @@ const logTable=rows=>table(["Date","Company","Contact","Remarks","Next step",""]
 const views={
 today(){const t=today(),rows=all.filter(r=>r.date===t).sort(byNew),d=due(),late=d.filter(x=>nextOf(x)<t).length,ok=sent.has(t),tm=waiting().filter(x=>nextOf(x)===addDays(t,1)).length;
  const k=(v,l,f,c)=>el("button",{className:"kpi "+(c||""),onclick:f},el("b",null,String(v)),el("span",null,l));
- return[el("div",{className:"chips"},k(rows.length,rows.length?tally(rows).split(": ")[1]:"contacts today",()=>{flt={from:t,to:t};go("log")},"hi"),k(d.length,"follow-ups to do"+(late?", "+late+" missed":""),()=>go("follow"),"hj"),k(tm,"follow-ups tomorrow",()=>{flt.day=addDays(t,1);cal=flt.day.slice(0,7);go("calendar")}),k(ok?"Sent":"Pending","today's report",()=>openReport(t))),
+ return[backupDue()?el("div",{className:"selbar"},el("span",null,pref("backup-at")?"Last backup file: "+nice(pref("backup-at"))+".":"No backup file downloaded on this device yet."),el("span",{className:"sp"}),btn("Download backup",backup,"s p")):null,
+  el("div",{className:"chips"},k(rows.length,rows.length?tally(rows).split(": ")[1]:"contacts today",()=>{flt={from:t,to:t};go("log")},"hi"),k(d.length,"follow-ups to do"+(late?", "+late+" missed":""),()=>go("follow"),"hj"),k(tm,"follow-ups tomorrow",()=>{flt.day=addDays(t,1);cal=flt.day.slice(0,7);go("calendar")}),k(ok?"Sent":"Pending","today's report",()=>openReport(t))),
  el("div",{className:"home"},el("div",null,panel("Follow-ups for today",cards(d,empty("No follow-ups due. Set a follow-up date on an entry and it will appear here on that day.",btn("Add entry",()=>openForm(),"s p")),true)),more(d.length)),
   el("div",null,panel("Added today",rows.length?el("div",null,rows.slice(0,20).map(entry)):empty("Nothing recorded today yet.",btn("Add first entry",()=>openForm(),"s p")),rows.length?btn("Daily report",()=>openReport(t)):null),panel("Month",calendar())))]},
 follow(){const w=waiting().filter(t=>t.rows.some(hit)),t=today(),wk=addDays(t,7),miss=w.filter(x=>nextOf(x)<t),now=w.filter(x=>nextOf(x)===t),soon=w.filter(x=>nextOf(x)>t&&nextOf(x)<=wk),later=w.filter(x=>nextOf(x)>wk);
  const quiet=ths.filter(x=>hot(x.priority)&&!nextOf(x)&&!x.rows[0].nextDone&&x.last&&x.last<addDays(t,-14)&&x.rows.some(hit)).sort((a,b)=>b.last.localeCompare(a.last));
- return[miss.length?panel("Missed ("+miss.length+")",cards(miss,null,true)):null,panel("Today ("+now.length+")",cards(now,empty("Nothing planned for today."),true)),panel("Next 7 days ("+soon.length+")",cards(soon,empty("Nothing planned for the next 7 days."))),later.length?panel("Later ("+later.length+")",cards(later)):null,quiet.length?panel("High priority with no follow-up date, last contact over 14 days ago ("+quiet.length+")",cards(quiet)):null,more(Math.max(miss.length,now.length,soon.length,later.length,quiet.length))]},
+ return[miss.length?panel("Missed ("+miss.length+")",cards(miss,null,true)):null,panel("Today ("+now.length+")",cards(now,empty("Nothing planned for today."),true)),panel("Next 7 days ("+soon.length+")",cards(soon,empty("Nothing planned for the next 7 days."))),later.length?panel("Later ("+later.length+")",cards(later)):null,quiet.length?panel("High priority with no follow-up date, last contact over 14 days ago ("+quiet.length+")",cards(quiet),btn("Plan dates",()=>planQuiet(quiet),"s p")):null,more(Math.max(miss.length,now.length,soon.length,later.length,quiet.length))]},
 people(){const f=accts.filter(a=>a.rows.some(hit)).sort((a,b)=>(b.last||"").localeCompare(a.last||"")||a.title.localeCompare(b.title));
  return[el("div",{className:"split"+(person()?" open":"")},side(f),conv())]},
 log(){const rows=filtered().sort(byNew),date=(k,l)=>el("input",{type:"date",value:flt[k]||"","aria-label":l,title:l,onchange:e=>{flt[k]=e.target.value;draw()}}),out=()=>[HEADX,rows.map(rowx)];
@@ -434,18 +493,51 @@ visits(){const m=new Map;ths.forEach(t=>{const v=t.location.trim();if(v){const e
  const pick=m.has(flt.loc)?flt.loc:locs[0][0],list=ths.filter(t=>low(t.location)===pick&&t.rows.some(hit)).sort((a,b)=>(nextOf(a)||"9").localeCompare(nextOf(b)||"9")||(a.last||"").localeCompare(b.last||""));
  const s=el("select",{"aria-label":"Location",onchange:e=>{flt.loc=e.target.value;draw()}},locs.map(([k,[n,c]])=>new Option(n+" ("+c+")",k)));s.value=pick;
  return[el("div",{className:"tools"},s,btn("Copy visit list",()=>navigator.clipboard.writeText("Visit list: "+m.get(pick)[0]+"\n"+list.map((t,i)=>(i+1)+". "+[t.company,t.name,t.role,t.number].filter(Boolean).join(", ")).join("\n")).then(()=>toast("Visit list copied"),()=>toast("Copy isn't allowed here")),"p")),panel("People to meet in "+m.get(pick)[0]+" ("+list.length+")",cards(list,empty("No one matches your search."))),more(list.length)]},
-quality(){const num=r=>{const d=(r.number||"").replace(/\D/g,"");return d&&![10,11,12,20].includes(d.length)||(d.length===11&&d[0]!=="0")};
- const L=[["Wrong number of digits",all.filter(num)],["No contact number",all.filter(r=>!r.number)],["No contact person",all.filter(r=>!r.name)],["No date",all.filter(r=>!r.date)],["No remarks",all.filter(r=>!r.remarks)]],p=flt.issue??0;
- return[el("div",{className:"chips"},L.map(([n,r],i)=>el("button",{className:"kpi"+(i===p?" sel":""),onclick:()=>{flt.issue=i;shown=50;draw()}},el("b",null,String(r.length)),el("span",null,n)))),panel(L[p][0],logTable(L[p][1].filter(hit).sort(byNew).slice(0,shown))),more(L[p][1].length)]}
+quality(){const groups=f=>{const m=new Map;all.forEach(r=>{const k=f(r);if(k){if(!m.has(k))m.set(k,[]);m.get(k).push(r)}});return[...m.values()]};
+ const twice=groups(r=>r.date&&r.date+"|"+gk(r)+"|"+pk(r.name)).filter(g=>g.length>1).flat(),shared=groups(r=>digits(r.number)).filter(g=>new Set(g.map(r=>gk(r)+"|"+pk(r.name))).size>1).flat();
+ const L=[["Number can't be dialled",all.filter(r=>r.number&&!digits(r.number))],["Same person twice in a day",twice],["Same number, different person",shared,r=>digits(r.number)],["No contact number",all.filter(r=>!r.number)],["No contact person",all.filter(r=>!r.name)],["No date",all.filter(r=>!r.date)],["No remarks",all.filter(r=>!r.remarks)]],p=flt.issue??0;
+ return[el("div",{className:"chips"},L.map(([n,r],i)=>el("button",{className:"kpi"+(i===p?" sel":""),onclick:()=>{flt.issue=i;shown=50;draw()}},el("b",null,String(r.length)),el("span",null,n)))),panel(L[p][0],logTable(L[p][1].filter(hit).sort((a,b)=>(L[p][2]?L[p][2](a).localeCompare(L[p][2](b)):0)||byNew(a,b)).slice(0,shown))),more(L[p][1].length)]},
+safe(){if(past===null){past="Loading…";window.pastVersions().then(x=>{past=x;draw()},e=>{past=["PGRST205","42P01",404].includes(e.code)?"The history table is missing. Run setup.sql in Supabase, then reload.":"Could not load the older versions. Check your connection and reload."})
+  .then(()=>page==="safe"&&draw())}
+ const same=(a,b)=>E.every(k=>(a[k]||"")===(b[k]||"")),list=Array.isArray(past)?past.filter(h=>h.op==="DELETE"?!raw.has(h.id):raw.has(h.id)&&!same(raw.get(h.id),h.data)):[];
+ const what=h=>{const d=h.data;if(h.op==="DELETE")return d.remarks||"No remarks";const now=raw.get(h.id);return el("div",null,E.filter(k=>(d[k]||"")!==(now[k]||"")).map(k=>el("div",null,el("b",null,(FIELD[k]||k)+": "),d[k]||"(empty)")))};
+ const at=t=>new Date(t).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+ return[panel("Backup file",el("div",{className:"pad"},el("p",null,"Downloads every entry and report mark in one file. Keep it on your computer or Google Drive. It holds customer details, so never put it on GitHub."),
+   el("p",{className:"m"},pref("backup-at")?"Last downloaded on this device: "+nice(pref("backup-at")):"Not downloaded on this device yet."),el("div",{className:"acts"},btn("Download backup",backup,"p"),btn("Restore from a backup file",restoreFile,"")))),
+  panel("Deleted and changed entries"+(list.length?" ("+list.length+")":""),typeof past==="string"?empty(past):list.length?table(["When","What","Company","Older version",""],list.slice(0,shown).map(h=>[cell("nw",at(h.changed_at)),tag(h.op==="DELETE"?"Deleted":"Edited",h.op==="DELETE"?"bad":"warn"),[el("div",null,h.data.company||""),el("div",{className:"m"},[h.data.name,nice(h.data.date)].filter(Boolean).join(" · "))],cell("rm",what(h)),btn("Restore",async e=>{e.target.disabled=true;if(await put(h.id,h.data,"Entry restored")){past=null;draw()}else e.target.disabled=false},"s p")]),"cards"):empty("Nothing to recover. From now on, when you edit or delete an entry, the older version appears here.")),more(list.length)]}
 };
+const FIELD={date:"Date",company:"Company",priority:"Priority",industry:"Industry",location:"Location",name:"Name",role:"Role",number:"Number",activity:"Type",remarks:"Remarks",next:"Next step",nextDate:"Follow-up date",offer:"Offer status",value:"Offer value",extra:"Notes"};
+
+/* backup file: downloads everything; restoring only adds what is missing and never overwrites */
+let past=null;
+const backupDue=()=>all.length>0&&(pref("backup-at")||"")<addDays(today(),-7);
+function backup(){const entries=docs.map(({id,...d})=>[id,d]);dl.save({filename:"my-work-diary-backup-"+today()+".json",data:JSON.stringify({app:"my-work-diary",version:1,at:new Date().toISOString(),count:entries.length,entries})});pref("backup-at",today());toast("Backup downloaded: "+plural(all.length,"entry","entries"));draw()}
+function restoreFile(){const i=el("input",{type:"file",accept:".json"});i.onchange=async()=>{const d=$("more"),show=(msg,b)=>{d.replaceChildren(el("h2",null,"Restore from backup"),el("p",null,msg),el("div",{className:"bar"},b,el("span",{className:"sp"}),btn("Close",()=>d.close(),"")));if(!d.open)d.showModal()};
+ try{const j=JSON.parse(await i.files[0].text());if(j.app!=="my-work-diary"||!Array.isArray(j.entries))return show("This is not a My Work Diary backup file.");
+  const have=new Set(docs.map(x=>x.id)),ok=j.entries.filter(x=>Array.isArray(x)&&typeof x[0]==="string"&&x[1]&&typeof x[1]==="object"&&!Array.isArray(x[1])),add=ok.filter(x=>!have.has(x[0]));
+  const b=add.length?el("button",{className:"p",onclick:async()=>{b.disabled=true;try{await window.bulk(add);show(add.length+" records added back.")}catch(e){show("Stopped before finishing. Choose the file again to add the rest.")}}},"Add back "+add.length):null;
+  show(ok.length+" records in the file. "+(ok.length-add.length)+" are already in your diary and stay exactly as they are. "+add.length+" are missing"+(add.length?" and can be added back. Entries you deleted on purpose after that backup would also return.":"."),b)
+ }catch(e){show("That file could not be read.")}};i.click()}
+
+/* give follow-up dates to many people at once */
+function planQuiet(quiet){const d=$("more"),rank=t=>/very/i.test(t.priority)?0:1,order=quiet.slice().sort((a,b)=>rank(a)-rank(b)||b.last.localeCompare(a.last));
+ const opt=(lab,list,v)=>{const s=el("select",{onchange:show},list.map(([t,x])=>new Option(t,x)));s.value=v;return s};
+ const many=opt("",[[10,10],[25,25],[50,50],["All "+order.length,order.length]].filter(([,x],i,a)=>x<order.length||i===a.length-1),Math.min(25,order.length)),per=opt("",[[3,3],[5,5],[10,10]],5),note=el("p",{className:"m"});let ok;
+ function plan(){let day=workday(today());return order.slice(0,+many.value).map((t,i)=>{if(i&&i%+per.value===0)day=workday(day);return[t,day]})}
+ function show(){const p=plan();note.textContent=plural(p.length,"person","people")+", from "+nice(p[0][1])+" to "+nice(p[p.length-1][1])+". Sundays are skipped. Very High priority comes first."}
+ ok=btn("Set dates",async()=>{ok.disabled=true;const p=plan().filter(([t])=>raw.has(t.rows[0].id)),before=p.map(([t])=>[t.rows[0].id,raw.get(t.rows[0].id)]);
+  try{await window.bulk(p.map(([t,day])=>{const o={...raw.get(t.rows[0].id),nextDate:day};delete o.nextDone;return[t.rows[0].id,o]}));
+   const undo=btn("Undo",async()=>{undo.disabled=true;try{await window.bulk(before);d.close();toast("Dates removed")}catch(e){undo.disabled=false;toast("Could not undo. Try again.")}},"");
+   d.replaceChildren(el("h2",null,"Follow-ups planned"),el("p",null,plural(p.length,"follow-up")+" added. See them in Follow-ups and Calendar."),el("div",{className:"bar"},undo,el("span",{className:"sp"}),btn("Close",()=>d.close(),"p")))}
+  catch(e){ok.disabled=false;note.textContent="Could not save all of them. Check your connection and try again."}},"p");
+ d.replaceChildren(el("h2",null,"Plan follow-up dates"),el("div",{className:"g"},el("label",null,"How many people",many),el("label",null,"Per working day",per)),note,el("div",{className:"bar"},ok,el("span",{className:"sp"}),btn("Cancel",()=>d.close(),"")));show();if(!d.open)d.showModal()}
 
 /* frame */
-const ICONS={today:"M2.5 7L8 2.500 13.500 7v7h-11z",follow:"M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM8 5v3l2 1.500",people:"M2 3h9v7H6l-3 2.500V10H2zM13 6h1v6h-1v2l-2.500-2H8",log:"M5 4h9M5 8h9M5 12h9M2 4h.01M2 8h.01M2 12h.01",calendar:"M2.500 4h11v10h-11zM2.500 7h11M5.500 2v3M10.500 2v3",report:"M4 2h6l3 3v9H4zM6 8h5M6 11h5",visits:"M8 14s5-4.500 5-8a5 5 0 0 0-10 0c0 3.500 5 8 5 8zM8 4.500a1.700 1.700 0 1 0 0 3.400a1.700 1.700 0 1 0 0-3.400",quality:"M8 2l5 2v4c0 3-2 5-5 6c-3-1-5-3-5-6V4zM5.800 8l1.600 1.600L10.500 6.500",plus:"M8 3v10M3 8h10",menu:"M3 4h10M3 8h10M3 12h10",collapse:"M2.500 3h11v10h-11zM6 3v10",upload:"M8 11V3M5 6l3-3 3 3M3 13h10",out:"M7 3H3v10h4M10 5l3 3-3 3M13 8H6",theme:"M13.500 9.700A5.500 5.500 0 0 1 6.300 2.500a5.500 5.500 0 1 0 7.200 7.200z"};
+const ICONS={today:"M2.5 7L8 2.500 13.500 7v7h-11z",follow:"M8 2a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM8 5v3l2 1.500",people:"M2 3h9v7H6l-3 2.500V10H2zM13 6h1v6h-1v2l-2.500-2H8",log:"M5 4h9M5 8h9M5 12h9M2 4h.01M2 8h.01M2 12h.01",calendar:"M2.500 4h11v10h-11zM2.500 7h11M5.500 2v3M10.500 2v3",report:"M4 2h6l3 3v9H4zM6 8h5M6 11h5",visits:"M8 14s5-4.500 5-8a5 5 0 0 0-10 0c0 3.500 5 8 5 8zM8 4.500a1.700 1.700 0 1 0 0 3.400a1.700 1.700 0 1 0 0-3.400",quality:"M8 2l5 2v4c0 3-2 5-5 6c-3-1-5-3-5-6V4zM5.800 8l1.600 1.600L10.500 6.500",plus:"M8 3v10M3 8h10",menu:"M3 4h10M3 8h10M3 12h10",collapse:"M2.500 3h11v10h-11zM6 3v10",upload:"M8 11V3M5 6l3-3 3 3M3 13h10",out:"M7 3H3v10h4M10 5l3 3-3 3M13 8H6",safe:"M8 2v7M5 6.500l3 3 3-3M3 10v4h10v-4",theme:"M13.500 9.700A5.500 5.500 0 0 1 6.300 2.500a5.500 5.500 0 1 0 7.200 7.200z"};
 function icon(k){const NS="http://www.w3.org/2000/svg",s=document.createElementNS(NS,"svg"),p=document.createElementNS(NS,"path");s.setAttribute("viewBox","0 0 16 16");s.setAttribute("aria-hidden","true");s.setAttribute("class","ic");p.setAttribute("d",ICONS[k]);s.append(p);return s}
-function toggleTheme(){const r=document.documentElement,t=r.dataset.theme||(matchMedia("(min-width:801px)").matches?"dark":"light");r.dataset.theme=t==="dark"?"light":"dark";pref("theme",r.dataset.theme)}
-if(pref("theme"))document.documentElement.dataset.theme=pref("theme");
+const toggleTheme=()=>toast({Auto:"Colours: Auto, same as your device",Light:"Colours: Light",Dark:"Colours: Dark"}[nextTheme()]);
 if(pref("rail")??(matchMedia("(max-width:1100px)").matches?"1":""))document.body.classList.add("rail");
-const tools=()=>[["Import CSV","upload",importCsv],["Light / Dark","theme",toggleTheme],["Sign out","out",()=>signOut()]];
+const tools=()=>[["Import CSV","upload",importCsv],["Colours: Auto, Light or Dark","theme",toggleTheme],["Sign out","out",()=>signOut()]];
 function openMore(){const d=$("more"),b=(n,f)=>el("button",{onclick:()=>{d.close();f()}},n);d.replaceChildren(el("h2",null,"More"),el("div",{className:"sheet"},b("Daily report",()=>openReport(today())),PAGES.filter(p=>!["today","follow","people"].includes(p[0])).map(([k,n])=>b(n,()=>go(k))),tools().map(([n,,f])=>b(n,f)),el("button",{onclick:()=>d.close()},"Close")));d.showModal()}
 function draw(){if(!docs)return;const n=due().length;
  $("nav").replaceChildren(el("div",{className:"brand"},el("span",{className:"logo"},"M"),el("b",null,"My Work Diary")),el("div",{className:"me"},el("i",null,"HP"),"Het Patel",el("small",null,"Mechvac Technologies")),
@@ -457,9 +549,9 @@ function draw(){if(!docs)return;const n=due().length;
  $("h").textContent=page==="today"?fmt(today(),{weekday:"long",day:"numeric",month:"long"}):PAGES.find(p=>p[0]===page)[1];
  $("status").textContent=all.length?"":"No entries yet. Use Add entry, or Import CSV to load your Excel sheet.";
  $("main").classList.toggle("fix",page==="people");document.body.classList.toggle("conv",page==="people"&&!!person());
- const lt=listTop,f=document.activeElement?.getAttribute?.("aria-label")==="New remark";$("view").replaceChildren(...views[page]().filter(Boolean));
+ const lt=listTop,f=document.activeElement?.getAttribute?.("aria-label")==="New remark";$("view").replaceChildren(...[draftBar(),...views[page]()].filter(Boolean));
  const l=document.querySelector(".list");if(l){l.scrollTop=lt;const c=l.querySelector(".kids .on")||l.querySelector(".co.on");if(c&&draw.k!==sel.k)c.scrollIntoView({block:"nearest"});draw.k=sel.k}const c=$("chat");if(c)c.scrollTop=c.scrollHeight;if(f)document.querySelector(".comp textarea")?.focus()}
-function route(){const[h,k,p]=location.hash.slice(1).split("/").map(x=>{try{return decodeURIComponent(x)}catch(e){return x}}),was=page;page=Object.hasOwn(views,h)?h:"today";sel=page==="people"?{k,p}:{};if(was!==page||page!=="people"){shown=50;$("main").scrollTop=0}draw()}
+function route(){const[h,k,p]=location.hash.slice(1).split("/").map(x=>{try{return decodeURIComponent(x)}catch(e){return x}}),was=page;page=Object.hasOwn(views,h)?h:"today";sel=page==="people"?{k,p}:{};if(was!==page)past=null;if(was!==page||page!=="people"){shown=50;$("main").scrollTop=0}draw()}
 addEventListener("hashchange",route);
 matchMedia("(max-width:800px)").addEventListener("change",draw);
 $("q").oninput=()=>{shown=50;listTop=0;if($("q").value&&!["people","log","follow"].includes(page))go("people");else draw()};
@@ -506,18 +598,24 @@ function openForm(r,follow,o={}){editing=r&&!follow?r.id:null;ctx=o;$("err").tex
  E.forEach(k=>setv(k,v[k]));if(follow)[...ACCT,...PERS,"name"].forEach(k=>{if(v[k])auto[k]=v[k]});
  lastAcct=acctNow();if(lastAcct&&v.name)chosen=lastAcct.people.find(t=>t.p===pk(v.name))||null;
  $("ft").textContent=o.title||(!r?"Add entry":follow?"Add follow-up":"Edit entry");$("del").hidden=!editing;$("saveNext").hidden=!(o.queue&&o.queue.length>1);$("md").open=!!editing;$("cancel").textContent="Cancel";people();$("dlg").showModal();$("dlg").scrollTop=0;if(follow&&!o.keep)$("remarks").focus()}
-$("f").addEventListener("input",()=>{dirty=true;$("cancel").textContent="Cancel"});
+/* keep what is being typed on this device until it is saved, in case the page closes or the sign-in ends */
+const DRAFT="diary-draft",getDraft=()=>{try{return JSON.parse(pref(DRAFT))}catch(e){return null}},dropDraft=()=>{try{localStorage.removeItem(DRAFT)}catch(e){}};
+const stash=()=>{if(dirty&&$("dlg").open)pref(DRAFT,JSON.stringify({id:editing,at:Date.now(),v:Object.fromEntries(E.map(k=>[k,$(k).value]).filter(x=>x[1]))}))};
+function draftBar(){const d=!$("dlg").open&&getDraft();if(!d||!d.v)return null;
+ return el("div",{className:"selbar"},el("span",null,el("b",null,"Unsaved entry: "),d.v.company||d.v.name||"no name yet",el("span",{className:"m"}," · "+new Date(d.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}))),el("span",{className:"sp"}),btn("Continue",()=>{openForm(d.id&&raw.has(d.id)?{...raw.get(d.id),id:d.id}:null);E.forEach(k=>setv(k,d.v[k]));lastAcct=acctNow();chosen=lastAcct&&lastAcct.people.find(t=>t.p===pk(d.v.name))||null;dirty=true;people()},"s p"),btn("Discard",()=>{dropDraft();draw()}))}
+$("f").addEventListener("input",()=>{dirty=true;$("cancel").textContent="Cancel";stash()});$("f").addEventListener("click",()=>setTimeout(stash));
+$("dlg").addEventListener("close",()=>{if(docs&&getDraft())draw()});
 async function save(next){const old=editing?{...raw.get(editing)}:{},o={...old};E.forEach(k=>{const v=$(k).value.trim();if(v)o[k]=v;else delete o[k]});
  if(!o.company&&!o.name){$("err").textContent="Enter a company or a contact person.";return}
  if(o.nextDate!==old.nextDate)delete o.nextDone;
  $("save").disabled=$("saveNext").disabled=true;$("err").textContent="";const c=ctx,cur=chosen;
- try{await db.collection("entries").doc(editing||newId()).set(o);dirty=false;$("dlg").close();toast("Entry saved");if(c.keep)drafts={};
+ try{await db.collection("entries").doc(editing||newId()).set(o);dirty=false;dropDraft();$("dlg").close();toast("Entry saved");if(c.keep)drafts={};
   if(next){const n=due().find(t=>!(cur&&t.k===cur.k&&t.p===cur.p));if(n)openForm(n.rows[0],true,{queue:due()});else toast("All follow-ups done")}}
  catch(e){$("err").textContent="Could not save ("+(e.code||"error")+"). Check your connection and try again."}$("save").disabled=$("saveNext").disabled=false}
 $("f").onsubmit=e=>{e.preventDefault();save()};$("saveNext").onclick=()=>save(true);
 function arm(v){armed=v;$("del").textContent=v?"Click again to delete":"Delete"}
-$("del").onclick=async()=>{if(!armed)return arm(true);if(await put(editing,{deleted:true},"Entry deleted")){dirty=false;$("dlg").close()}};
-function leave(){if(dirty&&$("cancel").textContent==="Cancel"){$("cancel").textContent="Discard changes?";return}dirty=false;$("dlg").close()}
+$("del").onclick=async()=>{if(!armed)return arm(true);if(await put(editing,{deleted:true},"Entry deleted. Recover it in Backup & recover.")){dirty=false;dropDraft();$("dlg").close()}};
+function leave(){if(dirty&&$("cancel").textContent==="Cancel"){$("cancel").textContent="Discard changes?";return}if(dirty)dropDraft();dirty=false;$("dlg").close()}
 $("cancel").onclick=leave;$("dlg").addEventListener("cancel",e=>{if(e.target===$("dlg")){e.preventDefault();leave()}});$("add").onclick=()=>openForm();
 
 /* files */
